@@ -4,7 +4,7 @@ import { api, MappingProvider } from '../api';
 import { useAsync } from '../hooks';
 import { CoverageLegend, Empty, StatusBar, StatusBadge } from '../components/ui';
 import {
-  DIMENSIONS, DIMENSION_LABEL, fmtDate, pct, SEVERITY_LABEL, shortSha, STATUS_HINT, STATUS_LABEL, STATUS_ORDER,
+  DIMENSIONS, DIMENSION_LABEL, fmtDate, fmtTokens, fmtUsd, pct, SEVERITY_LABEL, shortSha, STATUS_HINT, STATUS_LABEL, STATUS_ORDER,
 } from '../labels';
 import { useProject } from './ProjectLayout';
 import { SCOPES } from './NewProject';
@@ -193,6 +193,15 @@ export function OverviewPage() {
         <div><span className="muted small">Ustalenia z dowodami</span><strong>{pct(k.evidence_ratio)}</strong></div>
         <div><span className="muted small">Funkcjonalności w A</span><strong>{k.target_features}</strong></div>
         <div><span className="muted small">Rekomendacje</span><strong>{k.recommendations}</strong></div>
+        {d.llm_usage && (
+          <div title="Szacunek wg cennika API Anthropic, bez rabatów; suma wszystkich analiz z LLM w projekcie">
+            <span className="muted small">Koszt LLM w projekcie</span>
+            <strong>{fmtUsd(d.llm_usage.cost_usd)}</strong>
+            <span className="small muted">
+              {fmtTokens(d.llm_usage.total_tokens)} tokenów · {d.llm_usage.analyses} anal. · ostatnia {fmtUsd(d.llm_usage.last_analysis_cost_usd)}
+            </span>
+          </div>
+        )}
         <div>
           <span className="muted small">Analiza z {fmtDate(d.latest_analysis?.finished_at)}</span>
           <span className="small">

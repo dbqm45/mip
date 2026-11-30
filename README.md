@@ -95,7 +95,14 @@ Zabezpieczenia w trybie LLM:
 - Kod repozytorium jest traktowany jako dane: sekrety są redagowane już przy skanowaniu, a prompt nakazuje ignorować instrukcje zawarte w kodzie.
 - Gdy wywołanie się nie powiedzie (brak klucza, odmowa, limit), dana funkcjonalność dostaje wynik heurystyczny oznaczony „bez LLM” i wymaga przeglądu. Po błędzie uwierzytelnienia kolejne wywołania są wstrzymywane.
 
-Koszt: jedno wywołanie modelu na funkcjonalność B, która ma kandydatów (domyślnie `claude-opus-5-5`, effort `high`), z limitem `MIP_LLM_MAX_CALLS`. Prompt systemowy jest cache'owany. Zużycie tokenów widać w „Historii analiz” przy agencie mapowania.
+Koszt: jedno wywołanie modelu na funkcjonalność B, która ma kandydatów (domyślnie `claude-opus-5-5`, effort `high`), z limitem `MIP_LLM_MAX_CALLS`. Prompt systemowy jest cache'owany.
+
+Zużycie tokenów (wejście, odczyt i zapis cache, wyjście) i szacowany koszt w USD są zapisywane:
+- przy każdym mapowaniu (panel mapowania),
+- przy każdej analizie (Historia analiz, z podziałem na modele, gdy zadziałał fallback),
+- jako suma dla projektu (Przegląd).
+
+Koszt liczony jest z cennika API Anthropic (`agents/pricing.py`), bez rabatów i podatków. Wywołania zakończone odmową też są liczone, bo są rozliczane. Ceny można nadpisać zmienną `MIP_LLM_PRICING` (JSON).
 
 Dane uwierzytelniające: `ANTHROPIC_API_KEY` w środowisku backendu albo profil z `ant auth login`. W trybie LLM wycinki kodu (do 30 linii na endpoint i encję, po redakcji sekretów) są wysyłane do API Anthropic.
 
@@ -113,6 +120,7 @@ Dane uwierzytelniające: `ANTHROPIC_API_KEY` w środowisku backendu albo profil 
 | `MIP_LLM_EFFORT` | `high` | `low` / `medium` / `high` / `xhigh` / `max` |
 | `MIP_LLM_MAX_CALLS` | `200` | limit wywołań modelu na jedną analizę |
 | `MIP_LLM_MAX_CANDIDATES` | `5` | ilu kandydatów z A model ocenia dla jednej funkcjonalności B |
+| `MIP_LLM_PRICING` | — | nadpisanie cennika, np. `{"claude-opus-5-5": {"input": 4, "output": 20, "cache_read": 0.2, "cache_write": 5}}` (USD / 1 mln tokenów) |
 | `MIP_LLM_CONCURRENCY` | `4` | równoległe wywołania |
 | `MIP_CORS_ORIGINS` | `http://localhost:5173` | dozwolone originy UI |
 

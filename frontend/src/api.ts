@@ -45,6 +45,11 @@ export interface Mapping {
   coverage: Record<string, Coverage>; open_gaps: number;
   method: 'heuristic' | 'llm' | 'heuristic_fallback' | null;
   findings: LlmFinding[];
+  llm_usage: LlmUsage | null;
+}
+export interface LlmUsage {
+  model: string | null; input_tokens: number; output_tokens: number; cache_read_input_tokens: number;
+  cache_creation_input_tokens: number; total_tokens: number; cost_usd: number | null;
 }
 export interface LlmFinding {
   dimension: string; severity: string; description: string; intentional_difference_suspected: boolean;
@@ -88,6 +93,10 @@ export interface Dashboard {
   latest_analysis: null | { id: string; finished_at: string; scope: string[]; source_commits: string[]; target_commits: string[] };
   running_analysis: null | { id: string; status: string };
   last_failed_analysis: null | { id: string; error: string | null };
+  llm_usage?: null | {
+    analyses: number; calls: number; total_tokens: number; input_tokens: number; output_tokens: number;
+    cache_read_input_tokens: number; cache_creation_input_tokens: number; cost_usd: number; last_analysis_cost_usd: number;
+  };
   kpi?: {
     source_features: number; target_features: number; progress: number; verified_pct: number; implemented_pct: number;
     partial_pct: number; missing_pct: number; review_pending: number; open_gaps: number; critical_gaps: number;

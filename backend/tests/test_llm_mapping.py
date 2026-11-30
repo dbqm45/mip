@@ -136,3 +136,32 @@ def test_refusal_falls_back_to_heuristic_and_requires_review(client, llm_project
     assert m["method"] == "heuristic_fallback"
     assert m["review_required"]
     assert "refusal" in m["rationale"]
+
+
+def test_tokens_and_cost_are_reported(client, llm_project):
+    pid = llm_project["pid"]
+    n = len(llm_project["fake"].requests)
+    # fake usage per call: 1000 in, 200 out, 800 cache read -> Opus 5.5: (1000*4 + 200*20 + 800*0.2) / 1e6
+    per_call = (1000 * 4 + 200 * 20 + 800 * 0.2) / 1_000_000
+    s = llm_project["run"]["summary"]["llm"]
+    assert s["calls"] == n
+    assert s["total_tokens"] == n * 2000
+    assert abs(s["cost_usd"] - n * per_call) < 1e-6
+    assert s["by_model"]["claude-opus-5-5"]["calls"] == n
+    m = _mapping(client, pid, "customer.list")
+    assert m["llm_usage"]["total_tokens"] == 2000
+    assert abs(m["llm_usage"]["cost_usd"] - per_call) < 1e-9
+    # refused calls are billed too
+    assert _mapping(client, pid, "customer.history")["llm_usage"]["total_tokens"] == 2000
+    d = client.get(f"{API}/projects/{pid}/dashboard").json()
+    assert d["llm_usage"]["calls"] >= n and d["llm_usage"]["cost_usd"] > 0
+
+
+def test_pricing_unknown_model_and_override(monkeypatch):
+    from mip.agents import pricing
+
+    u = {"input_tokens": 1_000_000, "output_tokens": 0}
+    assert pricing.cost_usd("claude-sonnet-5-5", u) == 2.0
+    assert pricing.cost_usd("some-unknown-model", u) is None
+    monkeypatch.setenv("MIP_LLM_PRICING", '{"some-unknown-model": {"input": 1, "output": 1, "cache_read": 0, "cache_write": 0}}')
+    assert pricing.cost_usd("some-unknown-model", u) == 1.0

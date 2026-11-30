@@ -206,6 +206,9 @@ def _pipeline(db: Session, run: AnalysisRun) -> None:
         mappings = semantic_mapping.map_features(ctx, run, list(sources), list(targets), synonyms, scope, reviews, judge)
         if judge_error:
             ctx.run.error = f"LLM niedostępny, użyto heurystyki: {judge_error}"
+        llm_summary = (ctx.run.output_summary or {}).get("llm")
+    if llm_summary:  # keep spend on record even if a later step fails
+        run.summary = {"llm": llm_summary}
     db.commit()
 
     # 5. Gap analysis
@@ -231,5 +234,6 @@ def _pipeline(db: Session, run: AnalysisRun) -> None:
         "recommendations": len(recs),
         "review_required": sum(1 for m in mappings if m.review_required),
         "architecture": {"source": arch_b, "target": arch_a},
+        "llm": llm_summary,
     }
     db.commit()
