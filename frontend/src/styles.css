@@ -259,7 +259,7 @@ legend { font-weight: 600; padding: 0 6px; display: flex; gap: 8px; align-items:
 .dim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 28px; margin-top: 12px; }
 .dim-item { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; font-size: 0.9rem; }
 .dim-bar { display: flex; height: 12px; gap: 2px; border-radius: 2px; overflow: hidden; }
-.ov-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; }
+.ov-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-m); overflow: hidden; }
 .ov-facts > div { background: var(--panel); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .ov-facts strong { font-size: 1.4rem; }
 .run-btn { display: flex; align-items: center; flex-wrap: wrap; }

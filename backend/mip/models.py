@@ -152,6 +152,8 @@ class FeatureMapping(AuditMixin, Base):
     method: Mapped[str | None] = mapped_column(String(32), default="heuristic")
     # LLM findings: [{dimension, severity, description, intentional_difference_suspected, source_path, ...}]
     findings: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, default=list)
+    # Token usage and estimated cost of the LLM call(s) behind this mapping: {model, input_tokens, ..., cost_usd}
+    llm_usage: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     source_feature: Mapped[Feature] = relationship(foreign_keys=[source_feature_id])
     targets: Mapped[list[MappingTarget]] = relationship(back_populates="mapping", cascade="all, delete-orphan")

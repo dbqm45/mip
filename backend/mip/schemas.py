@@ -282,6 +282,7 @@ class MappingOut(BaseModel):
     open_gaps: int
     method: str | None = None
     findings: list[dict[str, Any]] = []
+    llm_usage: dict[str, Any] | None = None
 
 
 class MappingDetail(MappingOut):

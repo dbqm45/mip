@@ -30,6 +30,27 @@ def _progress(statuses: list[str]) -> float:
     return round((done + 0.5 * partial) / len(statuses), 3)
 
 
+def _project_llm_usage(db: Session, project_id: str) -> dict | None:
+    """Tokens and estimated cost of all LLM-assisted analyses of the project (incl. failed runs that spent tokens)."""
+    runs = db.scalars(select(AnalysisRun).where(AnalysisRun.project_id == project_id)).all()
+    llm_runs = [r for r in runs if (r.summary or {}).get("llm")]
+    if not llm_runs:
+        return None
+    tot = {"analyses": len(llm_runs), "calls": 0, "total_tokens": 0, "input_tokens": 0, "output_tokens": 0,
+           "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "cost_usd": 0.0}
+    for r in llm_runs:
+        s = r.summary["llm"]
+        tot["calls"] += s.get("calls", 0)
+        tot["total_tokens"] += s.get("total_tokens", 0)
+        tot["cost_usd"] += s.get("cost_usd") or 0
+        for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+            tot[k] += (s.get("usage") or {}).get(k, 0)
+    last = max(llm_runs, key=lambda r: r.created_at)
+    tot["cost_usd"] = round(tot["cost_usd"], 4)
+    tot["last_analysis_cost_usd"] = round(last.summary["llm"].get("cost_usd") or 0, 4)
+    return tot
+
+
 @router.get("/projects/{project_id}/dashboard")
 def dashboard(project_id: str, db: Session = Depends(get_db)):
     project = get_or_404(db, Project, project_id)
@@ -48,6 +69,7 @@ def dashboard(project_id: str, db: Session = Depends(get_db)):
             {"id": last_any.id, "error": last_any.error} if last_any and last_any.status == JobStatus.FAILED else None
         ),
     }
+    base["llm_usage"] = _project_llm_usage(db, project_id)
     if run is None:
         return base
 

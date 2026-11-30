@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, AnalysisRun } from '../api';
 import { useAsync } from '../hooks';
 import { Empty, ErrorNote, Loading, Tag } from '../components/ui';
-import { AGENT_LABEL, DECISION_LABEL, fmtDate, RUN_STATUS_LABEL, shortSha } from '../labels';
+import { AGENT_LABEL, DECISION_LABEL, fmtDate, fmtTokens, fmtUsd, RUN_STATUS_LABEL, shortSha } from '../labels';
 import { useProject } from './ProjectLayout';
 
 export function HistoryPage() {
@@ -32,6 +32,7 @@ export function HistoryPage() {
                 {r.summary?.source_features != null
                   ? `${r.summary.source_features} funkcj. B · ${r.summary.mappings} mapowań · ${r.summary.gaps} luk`
                   : r.scope.join(', ')}
+                {r.summary?.llm && ` · LLM ${fmtTokens(r.summary.llm.total_tokens)} tokenów, ${fmtUsd(r.summary.llm.cost_usd)}`}
               </span>
             </button>
             {r.error && <div className="note error">{r.error}</div>}
@@ -96,7 +97,12 @@ function LlmStats({ s }: { s: Record<string, any> }) {
   return (
     <div className="llm-stats">
       LLM: {s.calls} wywołań{s.failures ? `, ${s.failures} nieudanych` : ''} · effort {s.effort} ·
-      tokeny wej. {u.input_tokens ?? 0} (z cache {u.cache_read_input_tokens ?? 0}), wyj. {u.output_tokens ?? 0}
+      koszt <strong>{fmtUsd(s.cost_usd)}</strong>{s.cost_complete === false ? ' (część modeli bez cennika)' : ''} ·
+      tokeny wej. {fmtTokens(u.input_tokens ?? 0)}, z cache {fmtTokens(u.cache_read_input_tokens ?? 0)},
+      zapis cache {fmtTokens(u.cache_creation_input_tokens ?? 0)}, wyj. {fmtTokens(u.output_tokens ?? 0)}
+      {s.by_model && Object.keys(s.by_model).length > 1 && (
+        <div>{Object.entries(s.by_model as Record<string, any>).map(([m, v]) => `${m}: ${v.calls}× ${fmtUsd(v.cost_usd)}`).join(' · ')}</div>
+      )}
       {s.errors?.length > 0 && <div className="muted">{s.errors.join('; ')}</div>}
     </div>
   );

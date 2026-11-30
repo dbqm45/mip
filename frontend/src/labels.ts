@@ -94,4 +94,18 @@ export const pct = (v: number | null | undefined) => (v == null ? '—' : `${Mat
 export const fmtDate = (s: string | null | undefined) =>
   s ? new Date(s).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
+export const fmtUsd = (v: number | null | undefined) => {
+  if (v == null) return '—';
+  if (v === 0) return '$0';
+  if (v < 0.01) return `$${v.toFixed(4)}`;
+  return `$${v.toFixed(2)}`;
+};
+
+export const fmtTokens = (n: number | null | undefined) => {
+  if (n == null) return '—';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} mln`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)} tys.`;
+  return String(n);
+};
+
 export const shortSha = (s: string | null | undefined) => (s ? s.replace(/^tree-/, '').slice(0, 10) : '—');

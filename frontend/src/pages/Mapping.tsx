@@ -7,7 +7,7 @@ import {
   SideMark, StatusBadge, Tag,
 } from '../components/ui';
 import {
-  COVERAGE_LABEL, DECISION_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtDate, RELATION_LABEL, REVIEW_LABEL, SEVERITY_LABEL,
+  COVERAGE_LABEL, DECISION_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtDate, fmtTokens, fmtUsd, RELATION_LABEL, REVIEW_LABEL, SEVERITY_LABEL,
   STATUS_LABEL,
 } from '../labels';
 
@@ -165,6 +165,11 @@ function MappingDrawer({ id, onClose, onChanged }: { id: string | null; onClose:
             <Tag tone={detail.review_required ? 'warn' : 'neutral'}>{REVIEW_LABEL[detail.review_status]}</Tag>
             {detail.relation_type !== 'NO_EQUIVALENT' && <Confidence value={detail.confidence} />}
             <Tag tone={detail.method === 'heuristic_fallback' ? 'warn' : 'neutral'}>{METHOD_LABEL[detail.method ?? 'heuristic']}</Tag>
+            {detail.llm_usage && (
+              <span className="small muted" title={`wejście ${detail.llm_usage.input_tokens}, z cache ${detail.llm_usage.cache_read_input_tokens}, zapis cache ${detail.llm_usage.cache_creation_input_tokens}, wyjście ${detail.llm_usage.output_tokens}`}>
+                {fmtTokens(detail.llm_usage.total_tokens)} tokenów · {fmtUsd(detail.llm_usage.cost_usd)} · {detail.llm_usage.model}
+              </span>
+            )}
           </div>
 
           <section className="bridge">

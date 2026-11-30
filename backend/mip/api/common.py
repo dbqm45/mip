@@ -67,6 +67,7 @@ def mapping_out(m: FeatureMapping) -> MappingOut:
         open_gaps=sum(1 for g in m.gaps if g.status in (GapStatus.OPEN, GapStatus.IN_PROGRESS)),
         method=m.method,
         findings=m.findings or [],
+        llm_usage=m.llm_usage,
     )
 
 

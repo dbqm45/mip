@@ -10,6 +10,7 @@ from .base import AgentContext
 from .contracts import MappingProposal
 from ..config import settings
 from .llm import feature_files
+from .pricing import USAGE_KEYS, cost_usd, total_tokens
 from .vocabulary import SynonymIndex, operation_similarity, singular, split_tokens
 
 MATCH_THRESHOLD = 0.6
@@ -240,6 +241,29 @@ def _llm_proposal(ctx: AgentContext, src: Feature, pool: list[Feature], res, heu
     }
 
 
+def llm_usage_summary(judge, usages, calls: int, errors: list[str]) -> dict:
+    """Totals per analysis: tokens per kind, estimated cost, and a per-model split (fallbacks can change the model)."""
+    usage_tot: Counter = Counter()
+    by_model: dict[str, dict] = {}
+    cost, priced = 0.0, True
+    for u in usages:
+        usage_tot.update({k: u.get(k, 0) for k in USAGE_KEYS})
+        m = by_model.setdefault(u.get("model") or "?", {"calls": 0, "total_tokens": 0, "cost_usd": 0.0})
+        m["calls"] += 1
+        m["total_tokens"] += u.get("total_tokens", 0)
+        if u.get("cost_usd") is None:
+            priced = False
+        else:
+            m["cost_usd"] = round(m["cost_usd"] + u["cost_usd"], 6)
+            cost += u["cost_usd"]
+    return {
+        "model": judge.model, "effort": judge.effort, "calls": calls,
+        "failures": len(errors), "errors": sorted(set(errors))[:5],
+        "usage": dict(usage_tot), "total_tokens": total_tokens(usage_tot),
+        "cost_usd": round(cost, 6), "cost_complete": priced, "by_model": by_model,
+    }
+
+
 def map_features(
     ctx: AgentContext,
     analysis: AnalysisRun,
@@ -268,8 +292,13 @@ def map_features(
 
     proposals: list[dict] = []
     llm_errors: list[str] = []
+    usage_by_source: dict[str, dict] = {}
     for src in sources:
         res = llm_results.get(src.id)
+        if res is not None and res.usage:  # refusals and truncated answers are billed too
+            u = {k: res.usage.get(k, 0) for k in USAGE_KEYS}
+            usage_by_source[src.id] = {**u, "model": res.model, "total_tokens": total_tokens(u),
+                                       "cost_usd": cost_usd(res.model, u)}
         if res is not None and res.judgement is not None:
             proposals.append(_llm_proposal(ctx, src, pools[src.id], res, heur[src.id], syn, scope))
             continue
@@ -304,6 +333,7 @@ def map_features(
             review_status=review_status,
             method=p.method,
             findings=p.findings,
+            llm_usage=usage_by_source.get(p.source_feature_id),
         )
         if m.review_required and review_status == ReviewStatus.NOT_REQUIRED:
             m.review_status = ReviewStatus.PENDING
@@ -324,12 +354,6 @@ def map_features(
         "methods": dict(Counter(m.method for m in mappings)),
     }
     if judge is not None:
-        usage_tot: Counter = Counter()
-        for r in llm_results.values():
-            usage_tot.update(r.usage)
-        summary["llm"] = {
-            "model": judge.model, "effort": judge.effort, "calls": len(llm_results),
-            "failures": len(llm_errors), "errors": sorted(set(llm_errors))[:5], "usage": dict(usage_tot),
-        }
+        summary["llm"] = llm_usage_summary(judge, usage_by_source.values(), len(llm_results), llm_errors)
     ctx.run.output_summary = summary
     return mappings
