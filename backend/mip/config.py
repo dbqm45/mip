@@ -29,6 +29,14 @@ class Settings:
     verification_timeout_s: int = field(default_factory=lambda: int(os.getenv("MIP_VERIFICATION_TIMEOUT", "300")))
     # Which analysis provider the agents use. "heuristic" is deterministic and needs no LLM.
     ai_provider: str = field(default_factory=lambda: os.getenv("MIP_AI_PROVIDER", "heuristic"))
+    # LLM-backed semantic mapping (MIP_AI_PROVIDER=anthropic). Credentials: ANTHROPIC_API_KEY or `ant auth login`.
+    llm_model: str = field(default_factory=lambda: os.getenv("MIP_LLM_MODEL", "claude-opus-5-5"))
+    llm_effort: str = field(default_factory=lambda: os.getenv("MIP_LLM_EFFORT", "high"))
+    # Hard cap on model calls per analysis run (one call per B feature that has candidates).
+    llm_max_calls: int = field(default_factory=lambda: int(os.getenv("MIP_LLM_MAX_CALLS", "200")))
+    llm_concurrency: int = field(default_factory=lambda: int(os.getenv("MIP_LLM_CONCURRENCY", "4")))
+    # Candidate A-features sent to the model per B feature.
+    llm_max_candidates: int = field(default_factory=lambda: int(os.getenv("MIP_LLM_MAX_CANDIDATES", "5")))
     cors_origins: tuple[str, ...] = field(
         default_factory=lambda: tuple(
             o.strip() for o in os.getenv("MIP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()

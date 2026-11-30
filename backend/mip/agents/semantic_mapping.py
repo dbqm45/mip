@@ -8,6 +8,8 @@ from ..enums import Coverage, Dimension, RelationType, ReviewStatus
 from ..models import AnalysisRun, Feature, FeatureMapping, MappingTarget
 from .base import AgentContext
 from .contracts import MappingProposal
+from ..config import settings
+from .llm import feature_files
 from .vocabulary import SynonymIndex, operation_similarity, singular, split_tokens
 
 MATCH_THRESHOLD = 0.6
@@ -102,6 +104,142 @@ def _candidate_score(src: Feature, tgt: Feature, syn: SynonymIndex) -> tuple[flo
     return score, reason
 
 
+def _heuristic_candidates(src: Feature, targets: list[Feature], syn: SynonymIndex) -> list[tuple[Feature, float, str]]:
+    cands = []
+    for tgt in targets:
+        score, reason = _candidate_score(src, tgt, syn)
+        if score >= MATCH_THRESHOLD:
+            cands.append((tgt, score, reason))
+    cands.sort(key=lambda c: -c[1])
+    # keep candidates close to the best one (avoid weak tail matches)
+    if cands:
+        best = cands[0][1]
+        cands = [c for c in cands if c[1] >= best - 0.15][:4]
+    return cands
+
+
+def _heuristic_proposal(src: Feature, cands, syn: SynonymIndex, scope: set[str]) -> dict:
+    tgt_feats = [c[0] for c in cands]
+    cov = _dimension_coverage(src, tgt_feats, syn, scope)
+    applicable = [v for k, v in cov.items() if k != Dimension.FUNCTIONAL]
+    full_ratio = (sum(v == Coverage.FULL for v in applicable) / len(applicable)) if applicable else 0
+    if not cands:
+        relation, confidence = RelationType.NO_EQUIVALENT, 0.75
+        rationale = "Nie znaleziono w aplikacji A funkcjonalności o zgodnej odpowiedzialności biznesowej."
+    else:
+        relation = RelationType.ONE_TO_ONE if len(cands) == 1 else RelationType.ONE_TO_MANY
+        confidence = round(cands[0][1] * (0.85 + 0.15 * full_ratio), 2)
+        rationale = " | ".join(f"{c[0].name}: {c[2]}" for c in cands)
+    synonym_based = any(c[1] < 1.0 and "synonim" in c[2] for c in cands)
+    review = relation != RelationType.NO_EQUIVALENT and (confidence < REVIEW_THRESHOLD or synonym_based)
+    return {
+        "source_feature_id": src.id,
+        "relation_type": relation,
+        "candidates": [
+            {"target_feature_id": t.id, "score": s,
+             "coverage": _dimension_coverage(src, [t], syn, scope)[Dimension.FUNCTIONAL], "reason": r}
+            for t, s, r in cands
+        ],
+        "coverage": cov,
+        "confidence": confidence,
+        "human_review_required": review,
+        "rationale": rationale,
+        "method": "heuristic",
+    }
+
+
+# --------------------------------------------------------------------------- LLM-assisted mapping
+
+_RANK = {Coverage.FULL: 2, Coverage.PARTIAL: 1, Coverage.NONE: 0}
+
+
+def _payload(f: Feature) -> dict:
+    return {"id": f.id, "key": f.key, "name": f.name, "description": f.description, "components": f.components or {}}
+
+
+def _name_tokens(f: Feature) -> set[str]:
+    c = f.components or {}
+    text = " ".join([f.key, f.name] + [e.get("path", "") + " " + (e.get("symbol") or "") for e in c.get("api_endpoints", [])])
+    return set(split_tokens(text))
+
+
+def _llm_pool(src: Feature, targets: list[Feature], heur, limit: int) -> list[Feature]:
+    """Candidates for the model: heuristic matches first, then same-operation features with other names
+    (that is exactly where name matching fails, e.g. CustomerService vs IdentityService)."""
+    pool = [c[0] for c in heur]
+    sop = (src.components or {}).get("operation", "")
+    stoks = _name_tokens(src)
+    rest = [t for t in targets if t not in pool and operation_similarity(sop, (t.components or {}).get("operation", "")) > 0]
+    rest.sort(key=lambda t: (-operation_similarity(sop, (t.components or {}).get("operation", "")), -len(stoks & _name_tokens(t)), t.key))
+    return (pool + rest)[:limit]
+
+
+def _llm_proposal(ctx: AgentContext, src: Feature, pool: list[Feature], res, heur, syn: SynonymIndex, scope: set[str]) -> dict:
+    j = res.judgement
+    by_id = {t.id: t for t in pool}
+    accepted: list[tuple[Feature, str, str]] = []
+    for c in j.candidates:
+        if c.target_feature_id not in by_id:
+            ctx.run.rejected_outputs += 1  # model referenced a feature it was not shown
+            continue
+        if c.verdict != "NOT_EQUIVALENT":
+            accepted.append((by_id[c.target_feature_id], c.verdict, c.reason))
+    tgts = [a[0] for a in accepted]
+    structural = _dimension_coverage(src, tgts, syn, scope)
+    llm_dims = {d.dimension: Coverage(d.coverage) for d in j.dimensions}
+    cov: dict[Dimension, Coverage] = {}
+    for dim, v in structural.items():
+        if dim == Dimension.FUNCTIONAL:
+            continue
+        # the model may lower coverage (behavioural difference) but never raise it above what the code structure shows
+        llm_v = llm_dims.get(dim.value, v)
+        cov[dim] = v if _RANK.get(v, 0) <= _RANK.get(llm_v, 0) else llm_v
+    any_partial = any(a[1] == "PARTIAL" for a in accepted)
+    if not tgts:
+        cov[Dimension.FUNCTIONAL] = Coverage.NONE
+    elif not any_partial and all(v == Coverage.FULL for k, v in cov.items() if k != Dimension.TESTING):
+        cov[Dimension.FUNCTIONAL] = Coverage.FULL
+    else:
+        cov[Dimension.FUNCTIONAL] = Coverage.PARTIAL
+
+    relation = (RelationType.NO_EQUIVALENT if not tgts else
+                RelationType.ONE_TO_ONE if len(tgts) == 1 else RelationType.ONE_TO_MANY)
+    confidence = round(min(1.0, max(0.0, j.confidence)), 2)
+    overruled_names = (not tgts and bool(heur)) or any(t not in [h[0] for h in heur] for t in tgts)
+    review = j.human_review_required or confidence < REVIEW_THRESHOLD or (overruled_names and relation != RelationType.NO_EQUIVALENT)
+    if not tgts and heur:
+        review = True  # names matched but the model found no equivalence: a human decides
+
+    # Findings must cite files that were actually supplied (no invented evidence).
+    src_files = feature_files(_payload(src))
+    tgt_files = set().union(*(feature_files(_payload(t)) for t in pool)) if pool else set()
+    findings = []
+    for f in j.findings:
+        if f.source_path not in src_files or (f.target_path and f.target_path not in tgt_files):
+            ctx.run.rejected_outputs += 1
+            continue
+        findings.append(f.model_dump())
+
+    rationale = j.rationale
+    if j.missing_information:
+        rationale += " | Brakujące informacje: " + "; ".join(j.missing_information)
+    return {
+        "source_feature_id": src.id,
+        "relation_type": relation,
+        "candidates": [
+            {"target_feature_id": t.id, "score": confidence,
+             "coverage": Coverage.FULL if verdict == "EQUIVALENT" else Coverage.PARTIAL, "reason": f"[LLM] {reason}"}
+            for t, verdict, reason in accepted
+        ],
+        "coverage": cov,
+        "confidence": confidence,
+        "human_review_required": review,
+        "rationale": rationale,
+        "method": "llm",
+        "findings": findings,
+    }
+
+
 def map_features(
     ctx: AgentContext,
     analysis: AnalysisRun,
@@ -110,46 +248,38 @@ def map_features(
     synonyms: list[list[str]],
     scope: set[str],
     previous_reviews: dict[str, str],
+    judge=None,
 ) -> list[FeatureMapping]:
     syn = SynonymIndex(synonyms)
+    heur = {src.id: _heuristic_candidates(src, targets, syn) for src in sources}
+
+    llm_results: dict = {}
+    pools: dict[str, list[Feature]] = {}
+    if judge is not None:
+        jobs = []
+        for src in sources:
+            pool = _llm_pool(src, targets, heur[src.id], settings.llm_max_candidates)
+            if not pool:
+                continue  # nothing to compare against: NO_EQUIVALENT without spending a call
+            pools[src.id] = pool
+            dims = [d.value for d in _dimension_coverage(src, pool, syn, scope) if d != Dimension.FUNCTIONAL]
+            jobs.append((_payload(src), [_payload(t) for t in pool], dims or ["BACKEND"]))
+        llm_results = judge.judge_many(jobs)
+
     proposals: list[dict] = []
+    llm_errors: list[str] = []
     for src in sources:
-        cands = []
-        for tgt in targets:
-            score, reason = _candidate_score(src, tgt, syn)
-            if score >= MATCH_THRESHOLD:
-                cands.append((tgt, score, reason))
-        cands.sort(key=lambda c: -c[1])
-        # keep candidates close to the best one (avoid weak tail matches)
-        if cands:
-            best = cands[0][1]
-            cands = [c for c in cands if c[1] >= best - 0.15][:4]
-        tgt_feats = [c[0] for c in cands]
-        cov = _dimension_coverage(src, tgt_feats, syn, scope)
-        applicable = [v for k, v in cov.items() if k != Dimension.FUNCTIONAL]
-        full_ratio = (sum(v == Coverage.FULL for v in applicable) / len(applicable)) if applicable else 0
-        if not cands:
-            relation, confidence = RelationType.NO_EQUIVALENT, 0.75
-            rationale = "Nie znaleziono w aplikacji A funkcjonalności o zgodnej odpowiedzialności biznesowej."
-        else:
-            relation = RelationType.ONE_TO_ONE if len(cands) == 1 else RelationType.ONE_TO_MANY
-            confidence = round(cands[0][1] * (0.85 + 0.15 * full_ratio), 2)
-            rationale = " | ".join(f"{c[0].name}: {c[2]}" for c in cands)
-        synonym_based = any(c[1] < 1.0 and "synonim" in c[2] for c in cands)
-        review = relation != RelationType.NO_EQUIVALENT and (confidence < REVIEW_THRESHOLD or synonym_based)
-        proposals.append({
-            "source_feature_id": src.id,
-            "relation_type": relation,
-            "candidates": [
-                {"target_feature_id": t.id, "score": s,
-                 "coverage": _dimension_coverage(src, [t], syn, scope)[Dimension.FUNCTIONAL], "reason": r}
-                for t, s, r in cands
-            ],
-            "coverage": cov,
-            "confidence": confidence,
-            "human_review_required": review,
-            "rationale": rationale,
-        })
+        res = llm_results.get(src.id)
+        if res is not None and res.judgement is not None:
+            proposals.append(_llm_proposal(ctx, src, pools[src.id], res, heur[src.id], syn, scope))
+            continue
+        p = _heuristic_proposal(src, heur[src.id], syn, scope)
+        if res is not None:  # the model was asked but failed: keep the heuristic result, flag for review
+            p["method"] = "heuristic_fallback"
+            p["human_review_required"] = p["relation_type"] != RelationType.NO_EQUIVALENT or bool(pools.get(src.id))
+            p["rationale"] += f" | Analiza LLM niedostępna: {res.error}"
+            llm_errors.append(res.error or "?")
+        proposals.append(p)
 
     valid = ctx.validate(MappingProposal, proposals)
 
@@ -172,6 +302,8 @@ def map_features(
             rationale=p.rationale,
             review_required=p.human_review_required or relation in {RelationType.MANY_TO_ONE, RelationType.MANY_TO_MANY},
             review_status=review_status,
+            method=p.method,
+            findings=p.findings,
         )
         if m.review_required and review_status == ReviewStatus.NOT_REQUIRED:
             m.review_status = ReviewStatus.PENDING
@@ -185,9 +317,19 @@ def map_features(
             ctx.db.add(MappingTarget(mapping_id=m.id, target_feature_id=None, coverage_dimension=dim, coverage=value))
         mappings.append(m)
     ctx.db.flush()
-    ctx.run.output_summary = {
+    summary = {
         "mappings": len(mappings),
         "relations": dict(Counter(m.relation_type for m in mappings)),
         "review_required": sum(m.review_required for m in mappings),
+        "methods": dict(Counter(m.method for m in mappings)),
     }
+    if judge is not None:
+        usage_tot: Counter = Counter()
+        for r in llm_results.values():
+            usage_tot.update(r.usage)
+        summary["llm"] = {
+            "model": judge.model, "effort": judge.effort, "calls": len(llm_results),
+            "failures": len(llm_errors), "errors": sorted(set(llm_errors))[:5], "usage": dict(usage_tot),
+        }
+    ctx.run.output_summary = summary
     return mappings

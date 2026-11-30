@@ -77,12 +77,27 @@ function RunDetail({ run }: { run: AnalysisRun }) {
               <td>{AGENT_LABEL[a.agent_name] ?? a.agent_name}</td>
               <td className="small mono">{a.model} / {a.prompt_version}</td>
               <td><Tag tone={a.status === 'FAILED' ? 'bad' : 'neutral'}>{RUN_STATUS_LABEL[a.status]}</Tag></td>
-              <td className="small">{summarize(a.output_summary)}</td>
+              <td className="small">
+                {summarize(a.output_summary)}
+                {a.output_summary?.llm && <LlmStats s={a.output_summary.llm} />}
+                {a.error && <div className="note error inline">{a.error}</div>}
+              </td>
               <td className="small" title="Odpowiedzi niezgodne ze schematem — nie trafiły do bazy">{a.rejected_outputs}</td>
             </tr>
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function LlmStats({ s }: { s: Record<string, any> }) {
+  const u = s.usage ?? {};
+  return (
+    <div className="llm-stats">
+      LLM: {s.calls} wywołań{s.failures ? `, ${s.failures} nieudanych` : ''} · effort {s.effort} ·
+      tokeny wej. {u.input_tokens ?? 0} (z cache {u.cache_read_input_tokens ?? 0}), wyj. {u.output_tokens ?? 0}
+      {s.errors?.length > 0 && <div className="muted">{s.errors.join('; ')}</div>}
     </div>
   );
 }

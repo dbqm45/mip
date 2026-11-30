@@ -60,6 +60,8 @@ class MappingProposal(BaseModel):
     confidence: float = Field(ge=0, le=1)
     human_review_required: bool
     rationale: str
+    method: str = "heuristic"  # heuristic | llm | heuristic_fallback
+    findings: list[dict] = []  # behavioural differences found by the LLM, each citing supplied files
 
     @field_validator("candidates")
     @classmethod

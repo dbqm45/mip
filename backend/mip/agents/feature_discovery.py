@@ -59,7 +59,9 @@ def discover(ctx: AgentContext, app: Application, snapshots: list[RepositorySnap
                 b = bucket(*parsed)
                 b["api_endpoints"].append({"method": a.get("method"), "path": a.get("path"), "symbol": a.get("symbol"),
                                            "service": a.get("service"), "file": a["file"], "line": a.get("line"),
-                                           "secured": bool(a.get("extra", {}).get("secured"))})
+                                           "secured": bool(a.get("extra", {}).get("secured")),
+                                           "snippet": a.get("extra", {}).get("snippet"),
+                                           "snippet_start": a.get("extra", {}).get("snippet_start")})
                 b["secured"] = b["secured"] or bool(a.get("extra", {}).get("secured"))
                 b["services"].add(a.get("service") or snap.repository.name)
                 b["evidence"].append(_ev(EvidenceKind.API, snap, a))
@@ -89,7 +91,8 @@ def discover(ctx: AgentContext, app: Application, snapshots: list[RepositorySnap
         if not tokens:
             continue
         head = tokens[-1]
-        entity = {"name": a.get("name"), "table": a.get("extra", {}).get("table"), "file": a["file"], "line": a.get("line")}
+        entity = {"name": a.get("name"), "table": a.get("extra", {}).get("table"), "file": a["file"], "line": a.get("line"),
+                  "snippet": a.get("extra", {}).get("snippet"), "snippet_start": a.get("extra", {}).get("snippet_start")}
         targets = [b for res, bs in by_resource.items() if res in tokens for b in bs if singular(b["operation"]) == head]
         if not targets:
             # nested resource implemented in the same service, e.g. Address entity for /profiles/{id}/addresses

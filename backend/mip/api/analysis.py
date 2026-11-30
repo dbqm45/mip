@@ -37,6 +37,7 @@ def start_analysis(project_id: str, body: AnalysisCreate, db: Session = Depends(
         project_id=project_id, source_application_id=src.id, target_application_id=tgt.id,
         scope=[s.value for s in body.analysis_scope], status=JobStatus.QUEUED, created_by=user,
         snapshots={"source": body.repository_snapshots.source, "target": body.repository_snapshots.target},
+        config={"mapping_provider": body.mapping_provider} if body.mapping_provider else {},
     )
     db.add(run)
     db.commit()

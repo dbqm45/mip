@@ -80,9 +80,24 @@ docker compose up --build
 
 Każdy wynik agenta jest walidowany schematem Pydantic (`agents/contracts.py`) przed zapisem. Odpowiedzi niepoprawne są odrzucane i liczone w `agent_run.rejected_outputs`.
 
-### Dostawca AI
+### Mapowanie: heurystyka albo Claude (LLM)
 
-Domyślny dostawca `MIP_AI_PROVIDER=heuristic` jest deterministyczny i nie potrzebuje LLM: dopasowuje funkcjonalności po zasobach, operacjach i słowniku synonimów biznesowych (do nadpisania w `project.config.synonyms`). Kontrakty promptów z dokumentu TDD są w `agents/contracts.py` (`PROMPTS`, `PROMPT_VERSIONS`). Integracja z LLM (embeddingi w pgvector, ocena równoważności przez model) to kolejny krok. Jej punkt wpięcia to agenci w `mip/agents/`, którzy już zwracają ustrukturyzowane, walidowane obiekty.
+Sposób mapowania wybierasz przy każdej analizie (lista obok przycisku „Uruchom analizę” albo pole `mapping_provider` w `POST /projects/{id}/analyses`). Domyślną wartość ustawia `MIP_AI_PROVIDER`.
+
+- **`heuristic`** (domyślnie): deterministyczne dopasowanie po zasobach, operacjach i słowniku synonimów (do nadpisania w `project.config.synonyms`). Nie wymaga klucza ani nic nie kosztuje.
+- **`anthropic`**: heurystyka wybiera kandydatów z A, w tym funkcjonalności o tej samej operacji, ale zupełnie innych nazwach. Następnie Claude (`agents/llm.py`) czyta wycinki kodu obu stron i dla każdej funkcjonalności B ocenia każdego kandydata (`EQUIVALENT` / `PARTIAL` / `NOT_EQUIVALENT`), pokrycie wymiarów oraz konkretne różnice w zachowaniu (np. brak filtra, walidacji, autoryzacji), każdą z odwołaniem do pliku i linii.
+
+Zabezpieczenia w trybie LLM:
+- Odpowiedź modelu jest wymuszona schematem (structured outputs) i walidowana Pydantic.
+- Różnice cytujące pliki, których model nie dostał, oraz kandydaci spoza listy są odrzucani (`rejected_outputs` w śladzie agenta).
+- Model może **obniżyć** pokrycie wymiaru, ale nigdy nie podniesie go ponad to, co pokazuje struktura kodu. Status „Zweryfikowane” nadal dają tylko testy.
+- Wyniki niepewne albo sprzeczne z dopasowaniem po nazwach trafiają do przeglądu przez człowieka.
+- Kod repozytorium jest traktowany jako dane: sekrety są redagowane już przy skanowaniu, a prompt nakazuje ignorować instrukcje zawarte w kodzie.
+- Gdy wywołanie się nie powiedzie (brak klucza, odmowa, limit), dana funkcjonalność dostaje wynik heurystyczny oznaczony „bez LLM” i wymaga przeglądu. Po błędzie uwierzytelnienia kolejne wywołania są wstrzymywane.
+
+Koszt: jedno wywołanie modelu na funkcjonalność B, która ma kandydatów (domyślnie `claude-opus-5-5`, effort `high`), z limitem `MIP_LLM_MAX_CALLS`. Prompt systemowy jest cache'owany. Zużycie tokenów widać w „Historii analiz” przy agencie mapowania.
+
+Dane uwierzytelniające: `ANTHROPIC_API_KEY` w środowisku backendu albo profil z `ant auth login`. W trybie LLM wycinki kodu (do 30 linii na endpoint i encję, po redakcji sekretów) są wysyłane do API Anthropic.
 
 ## Konfiguracja (zmienne środowiskowe)
 
@@ -93,6 +108,12 @@ Domyślny dostawca `MIP_AI_PROVIDER=heuristic` jest deterministyczny i nie potrz
 | `MIP_ALLOW_LOCAL_VERIFICATION` | `false` | pozwala uruchamiać polecenia testowe lokalnie (tylko dev; produkcyjnie: izolowany runner) |
 | `MIP_VERIFICATION_TIMEOUT` | `300` | limit czasu testu w sekundach |
 | `MIP_SYNC_JOBS` | `false` | zadania synchronicznie (testy) |
+| `MIP_AI_PROVIDER` | `heuristic` | domyślny sposób mapowania: `heuristic` lub `anthropic` |
+| `MIP_LLM_MODEL` | `claude-opus-5-5` | model oceniający równoważność |
+| `MIP_LLM_EFFORT` | `high` | `low` / `medium` / `high` / `xhigh` / `max` |
+| `MIP_LLM_MAX_CALLS` | `200` | limit wywołań modelu na jedną analizę |
+| `MIP_LLM_MAX_CANDIDATES` | `5` | ilu kandydatów z A model ocenia dla jednej funkcjonalności B |
+| `MIP_LLM_CONCURRENCY` | `4` | równoległe wywołania |
 | `MIP_CORS_ORIGINS` | `http://localhost:5173` | dozwolone originy UI |
 
 Tożsamość recenzenta w MVP pochodzi z nagłówka `X-User` (pole „Recenzent” w UI). SSO i RBAC na poziomie projektu są w planach.
@@ -109,6 +130,7 @@ cd frontend && npm run typecheck
 
 ## Ograniczenia MVP
 
+- Jakość mapowania LLM nie była jeszcze mierzona na prawdziwych repozytoriach: testy używają zamockowanego API. Przed szerszym użyciem warto porównać oba tryby na pilocie (sekcja 9 dokumentu).
 - Ekstrakcja kodu opiera się na wzorcach (regex), a nie na pełnym AST (Tree-sitter jest w planach). Nietypowe frameworki mogą wymagać rozszerzenia `scanner.py`.
 - Weryfikacja uruchamia polecenie lokalnie bez powłoki, z minimalnym środowiskiem i timeoutem, ale bez izolacji kontenerowej. W produkcji należy podmienić `services/verification._execute` na runner kontenerowy.
 - Prywatne repozytoria: URL nie może zawierać poświadczeń (walidacja odrzuca taki adres). Dostęp należy skonfigurować po stronie serwera (credential helper / secrets manager).

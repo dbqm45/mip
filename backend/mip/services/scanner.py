@@ -224,6 +224,34 @@ def _next_symbol(lines: list[str], start: int, regex: re.Pattern, lookahead: int
     return None
 
 
+SNIPPET_MAX_LINES = 30
+SNIPPET_MAX_CHARS = 2500
+RE_SECRET = re.compile(
+    r"(?i)((?:password|passwd|secret|token|api[_-]?key|private[_-]?key|credential)s?\s*[:=]\s*)([\"'][^\"']{4,}[\"']|\S{8,})"
+)
+RE_SECRET_LITERAL = re.compile(r"\b(?:AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|xox[abp]-[A-Za-z0-9-]{10,})\b")
+
+
+def redact(text: str) -> str:
+    """Secrets must never reach prompts or the knowledge base."""
+    text = RE_SECRET.sub(lambda m: m.group(1) + "\"<redacted>\"", text)
+    return RE_SECRET_LITERAL.sub("<redacted>", text)
+
+
+def _attach_snippets(arts: list[Artifact], lines: list[str]) -> list[Artifact]:
+    """Store a short, redacted code excerpt for endpoints and entities (input for semantic mapping)."""
+    starts = sorted(a.line for a in arts if a.kind in ("endpoint", "entity"))
+    for a in arts:
+        if a.kind not in ("endpoint", "entity"):
+            continue
+        nxt = next((l for l in starts if l > a.line), None)
+        begin = max(0, a.line - 4)  # include decorators/annotations above
+        end = min(len(lines), a.line - 1 + SNIPPET_MAX_LINES, (nxt - 1) if nxt else len(lines))
+        a.extra["snippet"] = redact("\n".join(lines[begin:end]))[:SNIPPET_MAX_CHARS]
+        a.extra["snippet_start"] = begin + 1
+    return arts
+
+
 def extract_file(rel: str, text: str, service: str | None, repo_kind: str) -> list[Artifact]:
     lines = text.splitlines()
     ext = Path(rel).suffix.lower()
@@ -328,7 +356,7 @@ def extract_file(rel: str, text: str, service: str | None, repo_kind: str) -> li
                     out.append(Artifact(kind="integration", file=rel, line=i + 1, name=name, symbol=near,
                                         service=service, extra={"type": itype}))
                     break
-    return out
+    return _attach_snippets(out, lines)
 
 
 _TOKEN_SPLIT = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
