@@ -1,0 +1,1 @@
+{ "name": "order-management", "dependencies": { "express": "^4.19.0", "typescript": "^5.5.0" } }
