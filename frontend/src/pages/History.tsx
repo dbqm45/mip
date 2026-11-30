@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api, AnalysisRun } from '../api';
 import { useAsync } from '../hooks';
-import { Empty, ErrorNote, Loading, Tag } from '../components/ui';
+import { Empty, ErrorNote, Loading, RunPill, Tag } from '../components/ui';
 import { AGENT_LABEL, DECISION_LABEL, fmtDate, fmtTokens, fmtUsd, RUN_STATUS_LABEL, shortSha } from '../labels';
 import { useProject } from './ProjectLayout';
 
@@ -24,9 +24,9 @@ export function HistoryPage() {
       {runs.data?.length === 0 && <Empty title="Nie uruchomiono jeszcze analizy" />}
       <ol className="run-list">
         {runs.data?.map((r) => (
-          <li key={r.id} className={`run run-${r.status}`}>
+          <li key={r.id} className="run">
             <button className="run-head" onClick={() => setOpen(open === r.id ? null : r.id)} aria-expanded={open === r.id}>
-              <span className="run-state">{RUN_STATUS_LABEL[r.status]}</span>
+              <span className="run-state"><RunPill status={r.status} label={RUN_STATUS_LABEL[r.status]} /></span>
               <span>{fmtDate(r.finished_at ?? r.started_at ?? r.created_at)}</span>
               <span className="small muted">
                 {r.summary?.source_features != null

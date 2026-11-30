@@ -7,6 +7,7 @@ import {
   DIMENSIONS, DIMENSION_LABEL, fmtDate, fmtTokens, fmtUsd, pct, SEVERITY_LABEL, shortSha, STATUS_HINT, STATUS_LABEL, STATUS_ORDER,
 } from '../labels';
 import { useProject } from './ProjectLayout';
+import { Icon } from '../components/icons';
 import { SCOPES } from './NewProject';
 
 export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: string }) {
@@ -40,6 +41,7 @@ export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: stri
       </select>
       <button className="btn primary" onClick={start} disabled={running || !source || !target}>
         {running ? 'Analiza w toku…' : label}
+        {!running && <Icon name="play" size={14} />}
       </button>
       {error && <span className="note error inline">{error}</span>}
     </div>
@@ -84,7 +86,7 @@ export function OverviewPage() {
           <h1 className="ov-title">
             {moved} z {k.source_features} funkcjonalności aplikacji B ma pełny odpowiednik w A
           </h1>
-          <p className="muted">
+          <p className="muted" style={{ margin: '6px 0 0' }}>
             {dist.FUNCTIONALLY_VERIFIED ?? 0} potwierdzonych testami, {dist.PARTIALLY_MIGRATED ?? 0} częściowo przeniesionych,{' '}
             {dist.NOT_STARTED ?? 0} bez odpowiednika. Postęp ważony: <strong>{pct(k.progress)}</strong>.
           </p>
@@ -92,7 +94,7 @@ export function OverviewPage() {
         <RunAnalysisButton label="Analizuj ponownie" />
       </header>
 
-      <section className="ov-statusbar">
+      <section className="ov-statusbar" aria-label="Rozkład statusów migracji">
         <StatusBar dist={dist} />
         <ul className="status-legend">
           {STATUS_ORDER.filter((s) => dist[s]).map((s) => (
@@ -106,86 +108,103 @@ export function OverviewPage() {
       </section>
 
       <div className="ov-grid">
-        <section className="panel">
-          <div className="row-between">
-            <h2>Czeka na Twoją decyzję</h2>
-            <Link to="mapping?review=1" className="link">Wszystkie ({k.review_pending})</Link>
+        <section className="frame">
+          <div className="fh">
+            <span className="fh-title"><Icon name="wait" size={20} /><h2>Czeka na Twoją decyzję</h2></span>
+            <Link to="mapping?review=1" className="link muted">Wszystkie ({k.review_pending}) ›</Link>
           </div>
-          {review.data?.items.length ? (
-            <ul className="decision-queue">
-              {review.data.items.map((m) => (
-                <li key={m.id}>
-                  <Link to={`mapping?open=${m.id}`}>
-                    <span className="dq-b">{m.source_feature.name}</span>
-                    <span className="dq-arrow" aria-hidden>→</span>
-                    <span className="dq-a">{m.candidates.map((c) => c.feature.name).join(', ') || 'brak odpowiednika'}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">Wszystkie niejednoznaczne mapowania mają decyzję.</p>
-          )}
+          <div className="inner flush">
+            {review.data?.items.length ? (
+              <ul className="attention">
+                {review.data.items.map((m) => (
+                  <li key={m.id}>
+                    <Link to={`mapping?open=${m.id}`}>
+                      <span className="rnd"><Icon name="mapping" size={19} /></span>
+                      <span className="att-main">
+                        <span className="att-title">{m.source_feature.name}</span>
+                        <span className="att-sub" style={{ display: 'block' }}>
+                          → {m.candidates.map((c) => c.feature.name).join(', ') || 'brak odpowiednika'}
+                          {m.method === 'llm' ? ' · ocena LLM' : ''}
+                        </span>
+                      </span>
+                      <span className="btn ghost small">Zdecyduj</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted" style={{ padding: '14px 0' }}>Wszystkie niejednoznaczne mapowania mają decyzję.</p>
+            )}
+          </div>
         </section>
 
-        <section className="panel">
-          <h2>Otwarte luki</h2>
-          <div className="sev-row">
-            {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((s) => (
-              <Link key={s} to={`gaps?severity=${s}`} className={`sev-box sev-${s}`}>
-                <span className="num">{d.gaps_by_severity?.[s] ?? 0}</span>
-                <span className="small">{SEVERITY_LABEL[s]}</span>
-              </Link>
-            ))}
+        <section className="frame">
+          <div className="fh">
+            <span className="fh-title"><Icon name="gaps" size={20} /><h2>Otwarte luki</h2></span>
+            <Link to="gaps" className="link muted">{k.open_gaps} ›</Link>
           </div>
-          <ul className="cat-list">
-            {Object.entries(d.gaps_by_category ?? {}).sort((a, b) => b[1] - a[1]).map(([c, n]) => (
-              <li key={c}><Link to={`gaps?category=${c}`}>{DIMENSION_LABEL[c] ?? c}</Link><span>{n}</span></li>
-            ))}
-          </ul>
+          <div className="inner">
+            <div className="sev-row">
+              {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((s) => (
+                <Link key={s} to={`gaps?severity=${s}`} className={`sev-box sev-${s}`}>
+                  <span className="num">{d.gaps_by_severity?.[s] ?? 0}</span>
+                  <span className="small muted">{SEVERITY_LABEL[s]}</span>
+                </Link>
+              ))}
+            </div>
+            <ul className="cat-list">
+              {Object.entries(d.gaps_by_category ?? {}).sort((a, b) => b[1] - a[1]).map(([c, n]) => (
+                <li key={c}><Link to={`gaps?category=${c}`}>{DIMENSION_LABEL[c] ?? c}</Link><span>{n}</span></li>
+              ))}
+            </ul>
+          </div>
         </section>
       </div>
 
-      <section className="panel">
-        <div className="row-between">
+      <section className="frame">
+        <div className="fh">
           <h2>Postęp według obszarów biznesowych</h2>
           <span className="small muted">od najmniej zaawansowanych</span>
         </div>
-        <table className="cap-table">
-          <tbody>
-            {d.capabilities?.map((c) => (
-              <tr key={c.name}>
-                <th scope="row"><Link to={`mapping?capability=${encodeURIComponent(c.name)}`}>{c.name}</Link></th>
-                <td className="cap-bar"><StatusBar dist={c.statuses} /></td>
-                <td className="num-cell">{pct(c.progress)}</td>
-                <td className="small muted">{c.features} funkcj.</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="inner flush">
+          <table className="cap-table">
+            <tbody>
+              {d.capabilities?.map((c) => (
+                <tr key={c.name}>
+                  <th scope="row"><Link to={`mapping?capability=${encodeURIComponent(c.name)}`}>{c.name}</Link></th>
+                  <td className="cap-bar"><StatusBar dist={c.statuses} /></td>
+                  <td className="num-cell">{pct(c.progress)}</td>
+                  <td className="small muted">{c.features} funkcj.</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
-      <section className="panel">
-        <div className="row-between">
+      <section className="frame">
+        <div className="fh">
           <h2>Pokrycie według wymiarów</h2>
           <CoverageLegend />
         </div>
-        <div className="dim-grid">
-          {DIMENSIONS.filter((dim) => d.coverage_by_dimension?.[dim]).map((dim) => {
-            const c = d.coverage_by_dimension![dim];
-            const total = c.FULL + c.PARTIAL + c.NONE;
-            return (
-              <div key={dim} className="dim-item">
-                <span className="dim-name">{DIMENSION_LABEL[dim]}</span>
-                <div className="dim-bar">
-                  {(['FULL', 'PARTIAL', 'NONE'] as const).map((cv) => c[cv] ? (
-                    <span key={cv} className={`cv-${cv}`} style={{ flexGrow: c[cv] }} title={`${cv}: ${c[cv]}`} />
-                  ) : null)}
+        <div className="inner">
+          <div className="dim-grid">
+            {DIMENSIONS.filter((dim) => d.coverage_by_dimension?.[dim]).map((dim) => {
+              const c = d.coverage_by_dimension![dim];
+              const total = c.FULL + c.PARTIAL + c.NONE;
+              return (
+                <div key={dim} className="dim-item">
+                  <span className="dim-name">{DIMENSION_LABEL[dim]}</span>
+                  <div className="dim-bar">
+                    {(['FULL', 'PARTIAL', 'NONE'] as const).map((cv) => c[cv] ? (
+                      <span key={cv} className={`cv-${cv}`} style={{ flexGrow: c[cv] }} title={`${cv}: ${c[cv]}`} />
+                    ) : null)}
+                  </div>
+                  <span className="small muted">{c.FULL}/{total} pełne</span>
                 </div>
-                <span className="small muted">{c.FULL}/{total} pełne</span>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </section>
 
@@ -204,13 +223,13 @@ export function OverviewPage() {
         )}
         <div>
           <span className="muted small">Analiza z {fmtDate(d.latest_analysis?.finished_at)}</span>
-          <span className="small">
+          <span className="small mono">
             B: {d.latest_analysis?.source_commits.map(shortSha).join(', ')}<br />
             A: {d.latest_analysis?.target_commits.map(shortSha).join(', ')}
           </span>
         </div>
       </section>
-      <p className="small muted">
+      <p className="footnote">
         Status <StatusBadge status="FUNCTIONALLY_VERIFIED" /> nadaje wyłącznie pozytywny wynik testów uruchomionych na analizowanym
         snapshotcie A. AI proponuje mapowania i luki — decyzje w przypadkach niejednoznacznych podejmuje człowiek.
       </p>

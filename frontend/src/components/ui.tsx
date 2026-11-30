@@ -1,13 +1,37 @@
 import { ReactNode, useEffect, useRef } from 'react';
+import { Icon, IconName } from './icons';
 import type { Coverage, Evidence } from '../api';
 import {
   COVERAGE_LABEL, DIMENSIONS, DIMENSION_LABEL, STATUS_HINT, STATUS_LABEL, STATUS_ORDER, shortSha,
 } from '../labels';
 
+const STATUS_ICON: Record<string, IconName> = {
+  FUNCTIONALLY_VERIFIED: 'checkDouble',
+  IMPLEMENTED: 'check',
+  PARTIALLY_MIGRATED: 'progress',
+  REQUIRES_REVIEW: 'wait',
+  NOT_STARTED: 'cross',
+  DIFFERENT_BY_DESIGN: 'dash',
+  IDENTIFIED: 'dash',
+};
+
+const RUN_TONE: Record<string, [string, IconName]> = {
+  COMPLETED: ['is-ok', 'check'], PASSED: ['is-ok', 'check'],
+  RUNNING: ['is-pr', 'progress'], QUEUED: ['is-pr', 'wait'],
+  FAILED: ['is-bad', 'cross'], ERROR: ['is-wa', 'alert'],
+};
+
+/** Job / test-run state as a pill (icon + word). */
+export function RunPill({ status, label }: { status: string; label: string }) {
+  const [tone, icon] = RUN_TONE[status] ?? ['is-neu', 'dash'];
+  return <span className={`pill ${tone}`}><Icon name={icon} size={14} stroke={2.4} className={status === 'RUNNING' ? 'spin' : undefined} />{label}</span>;
+}
+
+/** State pill: always icon + word (Soft). */
 export function StatusBadge({ status }: { status: string }) {
   return (
-    <span className={`badge st-${status}`} title={STATUS_HINT[status]}>
-      <span className="dot" aria-hidden />
+    <span className={`pill st-${status}`} title={STATUS_HINT[status]}>
+      <Icon name={STATUS_ICON[status] ?? 'dash'} size={14} stroke={2.4} />
       {STATUS_LABEL[status] ?? status}
     </span>
   );
@@ -108,7 +132,7 @@ export function Drawer({ open, onClose, title, children, wide }: {
       <aside className={`drawer ${wide ? 'drawer-wide' : ''}`} role="dialog" aria-modal="true" tabIndex={-1} ref={ref}>
         <header className="drawer-head">
           <h2>{title}</h2>
-          <button className="btn ghost icon" onClick={onClose} aria-label="Zamknij">✕</button>
+          <button className="icon-btn" onClick={onClose} aria-label="Zamknij"><Icon name="close" /></button>
         </header>
         <div className="drawer-body">{children}</div>
       </aside>
@@ -131,7 +155,7 @@ export function ErrorNote({ error }: { error?: Error }) {
 }
 
 export function Loading() {
-  return <div className="loading" aria-live="polite">Wczytywanie…</div>;
+  return <div className="loading" aria-live="polite"><Icon name="progress" size={16} stroke={2.4} className="spin" /> Wczytywanie…</div>;
 }
 
 export function Pager({ page, total, limit, onPage }: { page: number; total: number; limit: number; onPage: (p: number) => void }) {

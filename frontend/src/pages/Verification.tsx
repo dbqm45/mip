@@ -35,7 +35,7 @@ export function VerificationPage() {
           <p>Otwórz funkcjonalność aplikacji A i uruchom test, np. <code>pytest tests/test_accounts.py</code>.</p>
         </Empty>
       )}
-      {!!runs.data?.length && <section className="panel"><RunsTable runs={runs.data} withFeature /></section>}
+      {!!runs.data?.length && <section className="table-box"><RunsTable runs={runs.data} withFeature /></section>}
     </div>
   );
 }

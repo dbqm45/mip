@@ -15,6 +15,7 @@ const METHOD_LABEL: Record<string, string> = {
   heuristic: 'heurystyka', llm: 'ocena LLM', heuristic_fallback: 'heurystyka (LLM niedostępny)',
 };
 import { useProject } from './ProjectLayout';
+import { Icon } from '../components/icons';
 
 const LIMIT = 50;
 
@@ -104,12 +105,12 @@ export function MappingPage() {
 function MappingRow({ m, onOpen }: { m: Mapping; onOpen: () => void }) {
   const pending = m.review_status === 'PENDING' || m.review_status === 'NEEDS_REVIEW';
   return (
-    <button className={`map-row ${pending ? 'pending' : ''}`} role="row" onClick={onOpen}>
+    <button className="map-row" role="row" onClick={onOpen}>
       <span role="cell" className="map-src">
         <strong>{m.source_feature.name}</strong>
         <span className="small muted">
           {m.source_feature.business_capability}
-          {m.method === 'llm' && <> · <span className="method-llm" title="Równoważność oceniona przez Claude na podstawie kodu">LLM</span></>}
+          {m.method === 'llm' && <> · <span className="method-llm" title="Równoważność oceniona przez Claude na podstawie kodu">ocena AI</span></>}
           {m.method === 'heuristic_fallback' && <> · <span className="method-fallback" title="Analiza LLM nie powiodła się — wynik heurystyczny">bez LLM</span></>}
           {m.findings.length > 0 && <> · {m.findings.length} różn.</>}
         </span>
@@ -124,7 +125,7 @@ function MappingRow({ m, onOpen }: { m: Mapping; onOpen: () => void }) {
       <span role="cell"><CoverageStrip coverage={m.coverage} compact /></span>
       <span role="cell" className="map-status">
         <StatusBadge status={m.source_feature.status} />
-        {pending && <span className="small review-flag">{REVIEW_LABEL[m.review_status]}</span>}
+        {pending && <span className="small review-flag">{REVIEW_LABEL[m.review_status]} ›</span>}
       </span>
     </button>
   );
@@ -164,7 +165,7 @@ function MappingDrawer({ id, onClose, onChanged }: { id: string | null; onClose:
             <Tag>{RELATION_LABEL[detail.relation_type]}</Tag>
             <Tag tone={detail.review_required ? 'warn' : 'neutral'}>{REVIEW_LABEL[detail.review_status]}</Tag>
             {detail.relation_type !== 'NO_EQUIVALENT' && <Confidence value={detail.confidence} />}
-            <Tag tone={detail.method === 'heuristic_fallback' ? 'warn' : 'neutral'}>{METHOD_LABEL[detail.method ?? 'heuristic']}</Tag>
+            <Tag tone={detail.method === 'llm' ? 'ai' : detail.method === 'heuristic_fallback' ? 'warn' : 'neutral'}>{METHOD_LABEL[detail.method ?? 'heuristic']}</Tag>
             {detail.llm_usage && (
               <span className="small muted" title={`wejście ${detail.llm_usage.input_tokens}, z cache ${detail.llm_usage.cache_read_input_tokens}, zapis cache ${detail.llm_usage.cache_creation_input_tokens}, wyjście ${detail.llm_usage.output_tokens}`}>
                 {fmtTokens(detail.llm_usage.total_tokens)} tokenów · {fmtUsd(detail.llm_usage.cost_usd)} · {detail.llm_usage.model}
@@ -205,7 +206,7 @@ function MappingDrawer({ id, onClose, onChanged }: { id: string | null; onClose:
 
           {detail.findings.length > 0 && (
             <section>
-              <h3>Różnice w zachowaniu wykryte w kodzie</h3>
+              <div className="ai-head"><Icon name="sparkle" size={20} /><h3>Różnice w zachowaniu wykryte w kodzie</h3></div>
               <p className="small muted">Propozycje modelu, każda z odwołaniem do kodu B (i A). Zweryfikuj przed decyzją.</p>
               <ul className="findings">
                 {detail.findings.map((f, i) => (
