@@ -5,6 +5,7 @@ import { useAsync } from '../hooks';
 import { Drawer, Empty, ErrorNote, EvidenceList, Loading, Pager, Select, StatusBadge, Tag } from '../components/ui';
 import { DIMENSION_LABEL, GAP_STATUS_LABEL, REC_STATUS_LABEL, SEVERITY_LABEL } from '../labels';
 import { useProject } from './ProjectLayout';
+import { Icon } from '../components/icons';
 
 const LIMIT = 50;
 
@@ -48,12 +49,13 @@ export function GapsPage() {
       <ul className="gap-list">
         {list.data?.items.map((g) => (
           <li key={g.id}>
-            <button className={`gap-row sev-edge-${g.severity}`} onClick={() => set('open', g.id)}>
-              <span className={`sev-pill sev-${g.severity}`}>{SEVERITY_LABEL[g.severity]}</span>
+            <button className={`gap-row sev-${g.severity}`} onClick={() => set('open', g.id)}>
+              <span className="rnd"><Icon name={g.category === 'FUNCTIONAL' ? 'cross' : 'gaps'} size={19} /></span>
               <span className="gr-main">
                 <strong>{g.title}</strong>
                 <span className="small muted">{g.feature.business_capability} · {DIMENSION_LABEL[g.category]}</span>
               </span>
+              <span className={`sev-pill sev-${g.severity}`}>{SEVERITY_LABEL[g.severity]}</span>
               <Tag>{GAP_STATUS_LABEL[g.status]}</Tag>
             </button>
           </li>

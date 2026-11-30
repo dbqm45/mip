@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAsync } from '../hooks';
 import { Empty, ErrorNote, Loading } from '../components/ui';
+import { Icon, MipMark } from '../components/icons';
 import { fmtDate, pct, RUN_STATUS_LABEL } from '../labels';
 
 export function ProjectsPage() {
@@ -9,18 +10,16 @@ export function ProjectsPage() {
   return (
     <div className="page-solo">
       <header className="solo-head">
-        <div className="brand big">
-          <span className="brand-mark" aria-hidden><span className="bm-b">B</span><span className="bm-arrow" /><span className="bm-a">A</span></span>
-          <span>Migration Intelligence Platform</span>
-        </div>
-        <p className="lead">
-          Co z aplikacji B jest już w A, co działa, czego brakuje — i co trzeba zrobić, żeby migracja była kompletna.
+        <div className="brand"><MipMark /><span>Migration Intelligence Platform</span></div>
+        <h1>Co z aplikacji B jest już w A?</h1>
+        <p className="lead" style={{ margin: 0 }}>
+          Katalog funkcjonalności, mapowanie B → A, luki i weryfikacja testami — z dowodami w kodzie przy każdym ustaleniu.
         </p>
       </header>
       <section>
         <div className="row-between">
-          <h1>Projekty migracyjne</h1>
-          <Link className="btn primary" to="/projects/new">Nowy projekt</Link>
+          <h2>Projekty migracyjne</h2>
+          <Link className="btn primary" to="/projects/new">Nowy projekt <Icon name="plus" size={16} /></Link>
         </div>
         <ErrorNote error={error} />
         {loading && !data && <Loading />}
@@ -35,6 +34,7 @@ export function ProjectsPage() {
           {data?.map((p) => (
             <li key={p.id}>
               <Link to={`/p/${p.id}`} className="project-row">
+                <MipMark size={42} />
                 <div className="pr-main">
                   <strong>{p.name}</strong>
                   {p.description && <span className="muted">{p.description}</span>}

@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { api, Application, Role } from '../api';
 import { useAsync } from '../hooks';
-import { ErrorNote, SideMark, Tag } from '../components/ui';
+import { ErrorNote, RunPill, SideMark, Tag } from '../components/ui';
 import { fmtDate, RUN_STATUS_LABEL, shortSha } from '../labels';
 import { useProject } from './ProjectLayout';
 import { RunAnalysisButton } from './Overview';
@@ -37,7 +37,7 @@ function CreateApp({ projectId, role, onDone }: { projectId: string; role: Role;
     try { await api.createApplication(projectId, { name, role }); onDone(); } catch (err) { setError((err as Error).message); }
   };
   return (
-    <form className={`panel side-panel side-panel-${role === 'SOURCE' ? 'B' : 'A'}`} onSubmit={submit}>
+    <form className={`frame side-panel side-panel-${role === 'SOURCE' ? 'B' : 'A'}`} onSubmit={submit}>
       <h2><SideMark side={role === 'SOURCE' ? 'B' : 'A'} /> {role === 'SOURCE' ? 'Aplikacja źródłowa' : 'Aplikacja docelowa'}</h2>
       <label className="field"><span>Nazwa</span><input required value={name} onChange={(e) => setName(e.target.value)} /></label>
       {error && <div className="note error">{error}</div>}
@@ -69,7 +69,7 @@ function AppPanel({ app }: { app: Application }) {
   };
 
   return (
-    <section className={`panel side-panel side-panel-${side}`}>
+    <section className={`frame side-panel side-panel-${side}`}>
       <h2><SideMark side={side} /> {app.name}</h2>
       <p className="small muted">{app.role === 'SOURCE' ? 'Źródło migracji' : 'System docelowy'}</p>
       <ErrorNote error={repos.error} />
@@ -94,7 +94,7 @@ function AppPanel({ app }: { app: Application }) {
               </div>
               {s ? (
                 <div className="snap small">
-                  <span>{RUN_STATUS_LABEL[s.status]}</span>
+                  <RunPill status={s.status} label={RUN_STATUS_LABEL[s.status]} />
                   {s.commit_sha && <span>commit <code>{shortSha(s.commit_sha)}</code></span>}
                   {s.status === 'COMPLETED' && (
                     <span className="muted">
