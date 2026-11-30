@@ -1,0 +1,9 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+backend/mip.db*
+backend/.mip-work/
+.pytest_cache/
+.env

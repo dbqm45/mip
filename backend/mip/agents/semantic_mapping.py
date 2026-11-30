@@ -1,0 +1,193 @@
+"""Semantic Mapping Agent: find A-equivalents of B features (many-to-many) and score coverage per dimension."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from ..enums import Coverage, Dimension, RelationType, ReviewStatus
+from ..models import AnalysisRun, Feature, FeatureMapping, MappingTarget
+from .base import AgentContext
+from .contracts import MappingProposal
+from .vocabulary import SynonymIndex, operation_similarity, singular, split_tokens
+
+MATCH_THRESHOLD = 0.6
+REVIEW_THRESHOLD = 0.8
+
+SCOPE_DIMENSIONS = {
+    Dimension.BACKEND: "BACKEND",
+    Dimension.API: "API",
+    Dimension.FRONTEND: "FRONTEND",
+    Dimension.DATA: "DATA",
+    Dimension.INTEGRATION: "INTEGRATION",
+    Dimension.SECURITY: "BACKEND",
+    Dimension.TESTING: "TESTING",
+}
+
+
+def _c(f: Feature, key: str) -> list:
+    return (f.components or {}).get(key, []) or []
+
+
+def _dimension_coverage(src: Feature, targets: list[Feature], syn: SynonymIndex, scope: set[str]) -> dict[Dimension, Coverage]:
+    cov: dict[Dimension, Coverage] = {}
+
+    def applicable(dim: Dimension) -> bool:
+        return SCOPE_DIMENSIONS[dim] in scope
+
+    s_eps, t_eps = _c(src, "api_endpoints"), [e for t in targets for e in _c(t, "api_endpoints")]
+    if s_eps and applicable(Dimension.BACKEND):
+        cov[Dimension.BACKEND] = Coverage.FULL if t_eps else Coverage.NONE
+    if s_eps and applicable(Dimension.API):
+        s_methods = {e["method"] for e in s_eps}
+        t_methods = {e["method"] for e in t_eps}
+        cov[Dimension.API] = (
+            Coverage.FULL if s_methods <= t_methods else Coverage.PARTIAL if s_methods & t_methods else Coverage.NONE
+        )
+    if s_eps and applicable(Dimension.SECURITY) and (src.components or {}).get("secured"):
+        cov[Dimension.SECURITY] = Coverage.FULL if any((t.components or {}).get("secured") for t in targets) else Coverage.NONE
+
+    if _c(src, "frontend_routes") and applicable(Dimension.FRONTEND):
+        cov[Dimension.FRONTEND] = Coverage.FULL if any(_c(t, "frontend_routes") for t in targets) else Coverage.NONE
+
+    s_ent = _c(src, "data_entities")
+    if s_ent and applicable(Dimension.DATA):
+        t_heads = [split_tokens(e.get("name") or "")[-1:] for t in targets for e in _c(t, "data_entities")]
+        t_heads_flat = [h[0] for h in t_heads if h]
+        matched = 0
+        for e in s_ent:
+            head = (split_tokens(e.get("name") or "") or [""])[-1]
+            if any(syn.similarity(head, th) >= 0.8 for th in t_heads_flat):
+                matched += 1
+        cov[Dimension.DATA] = (
+            Coverage.FULL if matched == len(s_ent) else Coverage.PARTIAL if matched or t_heads_flat else Coverage.NONE
+        )
+
+    s_int = _c(src, "integrations")
+    if s_int and applicable(Dimension.INTEGRATION):
+        s_types = Counter(i.get("type") for i in s_int)
+        t_types = Counter(i.get("type") for t in targets for i in _c(t, "integrations"))
+        hit = sum(min(n, t_types.get(k, 0)) for k, n in s_types.items())
+        total = sum(s_types.values())
+        cov[Dimension.INTEGRATION] = Coverage.FULL if hit >= total else Coverage.PARTIAL if hit or t_types else Coverage.NONE
+
+    if _c(src, "tests") and applicable(Dimension.TESTING):
+        cov[Dimension.TESTING] = Coverage.FULL if any(_c(t, "tests") for t in targets) else Coverage.NONE
+
+    functional_dims = [v for k, v in cov.items() if k != Dimension.TESTING]
+    if not targets:
+        cov[Dimension.FUNCTIONAL] = Coverage.NONE
+    elif functional_dims and all(v == Coverage.FULL for v in functional_dims):
+        cov[Dimension.FUNCTIONAL] = Coverage.FULL
+    else:
+        cov[Dimension.FUNCTIONAL] = Coverage.PARTIAL
+    return cov
+
+
+def _candidate_score(src: Feature, tgt: Feature, syn: SynonymIndex) -> tuple[float, str]:
+    sc, tc = src.components or {}, tgt.components or {}
+    rs = syn.similarity(sc.get("resource", ""), tc.get("resource", ""))
+    if rs == 0:
+        return 0.0, ""
+    os_ = operation_similarity(sc.get("operation", ""), tc.get("operation", ""))
+    if os_ == 0:
+        # nested resources: customer.addresses vs address.list
+        if singular(sc.get("operation", "")) == singular(tc.get("resource", "")) and tc.get("operation") in {"list", "details", "update"}:
+            os_ = 0.7
+        else:
+            return 0.0, ""
+    score = round(0.6 * rs + 0.4 * os_, 3)
+    how = "identyczny zasób" if rs == 1.0 else "synonim zasobu (wymaga potwierdzenia)"
+    reason = (f"{how}: {sc.get('resource')} ↔ {tc.get('resource')}; "
+              f"operacja {sc.get('operation')} ↔ {tc.get('operation')}")
+    return score, reason
+
+
+def map_features(
+    ctx: AgentContext,
+    analysis: AnalysisRun,
+    sources: list[Feature],
+    targets: list[Feature],
+    synonyms: list[list[str]],
+    scope: set[str],
+    previous_reviews: dict[str, str],
+) -> list[FeatureMapping]:
+    syn = SynonymIndex(synonyms)
+    proposals: list[dict] = []
+    for src in sources:
+        cands = []
+        for tgt in targets:
+            score, reason = _candidate_score(src, tgt, syn)
+            if score >= MATCH_THRESHOLD:
+                cands.append((tgt, score, reason))
+        cands.sort(key=lambda c: -c[1])
+        # keep candidates close to the best one (avoid weak tail matches)
+        if cands:
+            best = cands[0][1]
+            cands = [c for c in cands if c[1] >= best - 0.15][:4]
+        tgt_feats = [c[0] for c in cands]
+        cov = _dimension_coverage(src, tgt_feats, syn, scope)
+        applicable = [v for k, v in cov.items() if k != Dimension.FUNCTIONAL]
+        full_ratio = (sum(v == Coverage.FULL for v in applicable) / len(applicable)) if applicable else 0
+        if not cands:
+            relation, confidence = RelationType.NO_EQUIVALENT, 0.75
+            rationale = "Nie znaleziono w aplikacji A funkcjonalności o zgodnej odpowiedzialności biznesowej."
+        else:
+            relation = RelationType.ONE_TO_ONE if len(cands) == 1 else RelationType.ONE_TO_MANY
+            confidence = round(cands[0][1] * (0.85 + 0.15 * full_ratio), 2)
+            rationale = " | ".join(f"{c[0].name}: {c[2]}" for c in cands)
+        synonym_based = any(c[1] < 1.0 and "synonim" in c[2] for c in cands)
+        review = relation != RelationType.NO_EQUIVALENT and (confidence < REVIEW_THRESHOLD or synonym_based)
+        proposals.append({
+            "source_feature_id": src.id,
+            "relation_type": relation,
+            "candidates": [
+                {"target_feature_id": t.id, "score": s,
+                 "coverage": _dimension_coverage(src, [t], syn, scope)[Dimension.FUNCTIONAL], "reason": r}
+                for t, s, r in cands
+            ],
+            "coverage": cov,
+            "confidence": confidence,
+            "human_review_required": review,
+            "rationale": rationale,
+        })
+
+    valid = ctx.validate(MappingProposal, proposals)
+
+    # MANY_TO_ONE / MANY_TO_MANY: a target feature used by several source features
+    usage = Counter(c.target_feature_id for p in valid for c in p.candidates)
+    mappings: list[FeatureMapping] = []
+    for p in valid:
+        relation = p.relation_type
+        if any(usage[c.target_feature_id] > 1 for c in p.candidates):
+            relation = RelationType.MANY_TO_ONE if relation == RelationType.ONE_TO_ONE else RelationType.MANY_TO_MANY
+        review_status = previous_reviews.get(p.source_feature_id) or (
+            ReviewStatus.PENDING if p.human_review_required else ReviewStatus.NOT_REQUIRED
+        )
+        m = FeatureMapping(
+            project_id=analysis.project_id,
+            analysis_run_id=analysis.id,
+            source_feature_id=p.source_feature_id,
+            relation_type=relation,
+            confidence=p.confidence,
+            rationale=p.rationale,
+            review_required=p.human_review_required or relation in {RelationType.MANY_TO_ONE, RelationType.MANY_TO_MANY},
+            review_status=review_status,
+        )
+        if m.review_required and review_status == ReviewStatus.NOT_REQUIRED:
+            m.review_status = ReviewStatus.PENDING
+        ctx.db.add(m)
+        ctx.db.flush()
+        for c in p.candidates:
+            ctx.db.add(MappingTarget(mapping_id=m.id, target_feature_id=c.target_feature_id,
+                                     coverage_dimension=Dimension.FUNCTIONAL, coverage=c.coverage, score=c.score, notes=c.reason))
+        # Aggregated coverage per dimension is stored with target_feature_id = NULL.
+        for dim, value in p.coverage.items():
+            ctx.db.add(MappingTarget(mapping_id=m.id, target_feature_id=None, coverage_dimension=dim, coverage=value))
+        mappings.append(m)
+    ctx.db.flush()
+    ctx.run.output_summary = {
+        "mappings": len(mappings),
+        "relations": dict(Counter(m.relation_type for m in mappings)),
+        "review_required": sum(m.review_required for m in mappings),
+    }
+    return mappings
