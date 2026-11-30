@@ -148,6 +148,10 @@ class FeatureMapping(AuditMixin, Base):
     rationale: Mapped[str | None] = mapped_column(Text)
     review_required: Mapped[bool] = mapped_column(Boolean, default=False)
     review_status: Mapped[str] = mapped_column(String(32), default=ReviewStatus.PENDING)
+    # How the mapping was produced: heuristic | llm | heuristic_fallback
+    method: Mapped[str | None] = mapped_column(String(32), default="heuristic")
+    # LLM findings: [{dimension, severity, description, intentional_difference_suspected, source_path, ...}]
+    findings: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, default=list)
 
     source_feature: Mapped[Feature] = relationship(foreign_keys=[source_feature_id])
     targets: Mapped[list[MappingTarget]] = relationship(back_populates="mapping", cascade="all, delete-orphan")

@@ -16,6 +16,8 @@ services:
     environment:
       MIP_DATABASE_URL: postgresql+psycopg://mip:mip@db:5432/mip
       MIP_CORS_ORIGINS: http://localhost:8080
+      MIP_AI_PROVIDER: ${MIP_AI_PROVIDER:-heuristic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       db: { condition: service_healthy }
     volumes: [work:/data]

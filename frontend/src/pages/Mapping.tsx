@@ -7,8 +7,13 @@ import {
   SideMark, StatusBadge, Tag,
 } from '../components/ui';
 import {
-  COVERAGE_LABEL, DECISION_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtDate, RELATION_LABEL, REVIEW_LABEL, STATUS_LABEL,
+  COVERAGE_LABEL, DECISION_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtDate, RELATION_LABEL, REVIEW_LABEL, SEVERITY_LABEL,
+  STATUS_LABEL,
 } from '../labels';
+
+const METHOD_LABEL: Record<string, string> = {
+  heuristic: 'heurystyka', llm: 'ocena LLM', heuristic_fallback: 'heurystyka (LLM niedostępny)',
+};
 import { useProject } from './ProjectLayout';
 
 const LIMIT = 50;
@@ -102,7 +107,12 @@ function MappingRow({ m, onOpen }: { m: Mapping; onOpen: () => void }) {
     <button className={`map-row ${pending ? 'pending' : ''}`} role="row" onClick={onOpen}>
       <span role="cell" className="map-src">
         <strong>{m.source_feature.name}</strong>
-        <span className="small muted">{m.source_feature.business_capability}</span>
+        <span className="small muted">
+          {m.source_feature.business_capability}
+          {m.method === 'llm' && <> · <span className="method-llm" title="Równoważność oceniona przez Claude na podstawie kodu">LLM</span></>}
+          {m.method === 'heuristic_fallback' && <> · <span className="method-fallback" title="Analiza LLM nie powiodła się — wynik heurystyczny">bez LLM</span></>}
+          {m.findings.length > 0 && <> · {m.findings.length} różn.</>}
+        </span>
       </span>
       <span role="cell"><Tag tone={m.relation_type === 'NO_EQUIVALENT' ? 'bad' : 'neutral'}>{RELATION_LABEL[m.relation_type]}</Tag></span>
       <span role="cell" className="map-tgt">
@@ -154,6 +164,7 @@ function MappingDrawer({ id, onClose, onChanged }: { id: string | null; onClose:
             <Tag>{RELATION_LABEL[detail.relation_type]}</Tag>
             <Tag tone={detail.review_required ? 'warn' : 'neutral'}>{REVIEW_LABEL[detail.review_status]}</Tag>
             {detail.relation_type !== 'NO_EQUIVALENT' && <Confidence value={detail.confidence} />}
+            <Tag tone={detail.method === 'heuristic_fallback' ? 'warn' : 'neutral'}>{METHOD_LABEL[detail.method ?? 'heuristic']}</Tag>
           </div>
 
           <section className="bridge">
@@ -186,6 +197,28 @@ function MappingDrawer({ id, onClose, onChanged }: { id: string | null; onClose:
             </table>
             {detail.open_gaps > 0 && <p className="small">Otwarte luki dla tej funkcjonalności: <strong>{detail.open_gaps}</strong>.</p>}
           </section>
+
+          {detail.findings.length > 0 && (
+            <section>
+              <h3>Różnice w zachowaniu wykryte w kodzie</h3>
+              <p className="small muted">Propozycje modelu, każda z odwołaniem do kodu B (i A). Zweryfikuj przed decyzją.</p>
+              <ul className="findings">
+                {detail.findings.map((f, i) => (
+                  <li key={i}>
+                    <span className={`sev-pill sev-${f.severity}`}>{SEVERITY_LABEL[f.severity]}</span>
+                    <div>
+                      <strong>{DIMENSION_LABEL[f.dimension]}:</strong> {f.description}
+                      {f.intentional_difference_suspected && <Tag tone="warn">możliwa świadoma różnica</Tag>}
+                      <div className="ev-meta">
+                        <code className="path">B: {f.source_path}{f.source_line ? `:${f.source_line}` : ''}</code>
+                        {f.target_path && <code className="path">A: {f.target_path}{f.target_line ? `:${f.target_line}` : ''}</code>}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="panel review-box">
             <h3>Decyzja</h3>

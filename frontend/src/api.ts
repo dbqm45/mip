@@ -43,7 +43,14 @@ export interface Mapping {
   rationale: string | null; review_required: boolean; review_status: string;
   candidates: { feature: FeatureRef; score: number | null; coverage: Coverage; reason: string | null }[];
   coverage: Record<string, Coverage>; open_gaps: number;
+  method: 'heuristic' | 'llm' | 'heuristic_fallback' | null;
+  findings: LlmFinding[];
 }
+export interface LlmFinding {
+  dimension: string; severity: string; description: string; intentional_difference_suspected: boolean;
+  source_path: string; source_line: number | null; target_path: string | null; target_line: number | null;
+}
+export type MappingProvider = 'heuristic' | 'anthropic';
 export interface DecisionRec { id: string; mapping_id: string | null; decision: Decision; comment: string | null; reviewer: string; created_at: string; source_feature_id: string }
 export interface MappingDetail extends Mapping {
   decisions: DecisionRec[]; source_evidence: Evidence[]; target_evidence: Record<string, Evidence[]>;
@@ -148,7 +155,9 @@ export const api = {
   scan: (rid: string) => req<{ id: string }>('POST', `/repositories/${rid}/scans`, {}),
   snapshots: (rid: string) => req<Snapshot[]>('GET', `/repositories/${rid}/snapshots`),
 
-  startAnalysis: (pid: string, b: { source_application_id: string; target_application_id: string; analysis_scope: string[] }) =>
+  startAnalysis: (pid: string, b: {
+    source_application_id: string; target_application_id: string; analysis_scope: string[]; mapping_provider?: MappingProvider;
+  }) =>
     req<{ analysis_id: string; status: string }>('POST', `/projects/${pid}/analyses`, b),
   analyses: (pid: string) => req<AnalysisRun[]>('GET', `/projects/${pid}/analyses`),
   analysis: (id: string) => req<AnalysisRun>('GET', `/analyses/${id}`),

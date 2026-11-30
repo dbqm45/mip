@@ -65,6 +65,8 @@ def mapping_out(m: FeatureMapping) -> MappingOut:
         candidates=cands,
         coverage=coverage,
         open_gaps=sum(1 for g in m.gaps if g.status in (GapStatus.OPEN, GapStatus.IN_PROGRESS)),
+        method=m.method,
+        findings=m.findings or [],
     )
 
 

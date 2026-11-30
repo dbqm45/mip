@@ -8,7 +8,6 @@ from typing import TypeVar
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
-from ..config import settings
 from ..enums import JobStatus
 from ..models import AgentRun, AnalysisRun, utcnow
 from .contracts import PROMPT_VERSIONS
@@ -39,13 +38,14 @@ class AgentContext:
 
 
 @contextmanager
-def agent_run(db: Session, analysis: AnalysisRun, name: str, input_summary: dict | None = None):
-    model = HEURISTIC_MODEL if settings.ai_provider == "heuristic" else settings.ai_provider
+def agent_run(db: Session, analysis: AnalysisRun, name: str, input_summary: dict | None = None,
+              model: str | None = None, prompt_version: str | None = None):
+    model = model or HEURISTIC_MODEL
     run = AgentRun(
         analysis_run_id=analysis.id,
         agent_name=name,
         model=model,
-        prompt_version=PROMPT_VERSIONS.get(name),
+        prompt_version=prompt_version or PROMPT_VERSIONS.get(name),
         status=JobStatus.RUNNING,
         input_summary=input_summary or {},
         started_at=utcnow(),

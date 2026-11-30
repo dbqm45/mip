@@ -66,6 +66,44 @@ DIM_EVIDENCE = {
 }
 
 
+SEV_ORDER = [Severity.LOW, Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL]
+
+
+def _finding_line(f: dict) -> str:
+    where = f"{f['source_path']}" + (f":{f['source_line']}" if f.get("source_line") else "")
+    if f.get("target_path"):
+        where += f" → {f['target_path']}" + (f":{f['target_line']}" if f.get("target_line") else "")
+    note = " (model sugeruje świadomą różnicę — zdecyduj w przeglądzie mapowania)" if f.get("intentional_difference_suspected") else ""
+    return f"- {f['description']} [{where}]{note}"
+
+
+def _merge_findings(m: FeatureMapping, proposals: list[dict], start: int) -> None:
+    """LLM findings refine the dimension gaps of a mapping, or open new gaps where coverage looked complete."""
+    by_dim: dict[str, list[dict]] = {}
+    for f in m.findings or []:
+        by_dim.setdefault(f["dimension"], []).append(f)
+    existing = {p["category"]: p for p in proposals[start:]}
+    src = m.source_feature
+    for dim, items in by_dim.items():
+        sev = max((Severity(f["severity"]) for f in items), key=SEV_ORDER.index)
+        refs = [{"kind": EvidenceKind.CODE, "path": f["source_path"], "line_start": f.get("source_line"),
+                 "line_end": f.get("source_line"), "excerpt": f["description"][:200]} for f in items]
+        text = "Różnice wykryte w kodzie (LLM):\n" + "\n".join(_finding_line(f) for f in items)
+        if dim in existing:
+            p = existing[dim]
+            p["description"] = f"{p['description']}\n\n{text}"
+            p["severity"] = max(Severity(p["severity"]), sev, key=SEV_ORDER.index)
+            p["evidence"] = p["evidence"] + refs
+        else:
+            title, _ = TEXT.get(Dimension(dim), ("Różnica w zachowaniu", ""))
+            bi, ti = IMPACT.get(Dimension(dim), ("Zachowanie w A różni się od B.", "Wymaga zmiany w A."))
+            proposals.append({
+                "mapping_id": m.id, "category": Dimension(dim), "severity": sev,
+                "title": f"{title}: {src.name} (różnica w zachowaniu)", "description": text,
+                "business_impact": bi, "technical_impact": ti, "confidence": m.confidence, "evidence": refs,
+            })
+
+
 def analyze(ctx: AgentContext, project_id: str, mappings: list[FeatureMapping], previous_status: dict[tuple[str, str], str]) -> list[Gap]:
     proposals: list[dict] = []
     for m in mappings:
@@ -87,6 +125,7 @@ def analyze(ctx: AgentContext, project_id: str, mappings: list[FeatureMapping], 
             })
             continue
         cov = {t.coverage_dimension: t.coverage for t in m.targets if t.target_feature_id is None}
+        start = len(proposals)
         for dim_raw, value in cov.items():
             dim = Dimension(dim_raw)
             if dim == Dimension.FUNCTIONAL or value in (Coverage.FULL, Coverage.NOT_APPLICABLE):
@@ -105,6 +144,7 @@ def analyze(ctx: AgentContext, project_id: str, mappings: list[FeatureMapping], 
                 "confidence": m.confidence,
                 "evidence": _feature_evidence(src, DIM_EVIDENCE.get(dim)),
             })
+        _merge_findings(m, proposals, start)
 
     valid = ctx.validate(GapProposal, proposals)
     by_id = {m.id: m for m in mappings}

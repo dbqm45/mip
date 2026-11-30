@@ -11,7 +11,7 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..agents import architecture, feature_discovery, gap_analysis, recommendation, semantic_mapping
+from ..agents import architecture, feature_discovery, gap_analysis, llm, recommendation, semantic_mapping
 from ..agents.base import agent_run
 from ..agents.contracts import PROMPT_VERSIONS
 from ..agents.vocabulary import DEFAULT_SYNONYMS
@@ -150,8 +150,13 @@ def _pipeline(db: Session, run: AnalysisRun) -> None:
     proj = db.get(Project, project)
     scope = set(run.scope or [])
     synonyms = (proj.config or {}).get("synonyms") or DEFAULT_SYNONYMS
+    provider = (run.config or {}).get("mapping_provider") or settings.ai_provider
     run.config = {
-        "provider": settings.ai_provider,
+        "provider": provider,
+        "mapping_provider": provider,
+        "llm": {"model": settings.llm_model, "effort": settings.llm_effort, "prompt_version": llm.LLM_PROMPT_VERSION,
+                "max_calls": settings.llm_max_calls, "max_candidates": settings.llm_max_candidates}
+        if provider == "anthropic" else None,
         "prompt_versions": PROMPT_VERSIONS,
         "synonyms": synonyms,
         "scope": sorted(scope),
@@ -187,8 +192,20 @@ def _pipeline(db: Session, run: AnalysisRun) -> None:
     reviews, gap_status, rec_state = _previous_state(db, project, run.id)
 
     # 4. Semantic mapping
-    with agent_run(db, run, "semantic_mapping", {"source_features": len(sources), "target_features": len(targets)}) as ctx:
-        mappings = semantic_mapping.map_features(ctx, run, list(sources), list(targets), synonyms, scope, reviews)
+    judge, judge_error = None, None
+    if provider == "anthropic":
+        try:
+            judge = llm.make_judge()
+        except Exception as exc:  # e.g. SDK not installed or no credentials: continue heuristically, say so
+            judge_error = f"{type(exc).__name__}: {exc}"[:500]
+            log.warning("LLM judge unavailable: %s", judge_error)
+    with agent_run(db, run, "semantic_mapping", {"source_features": len(sources), "target_features": len(targets),
+                                                 "provider": provider, "llm_unavailable": judge_error},
+                   model=judge.model if judge else None,
+                   prompt_version=llm.LLM_PROMPT_VERSION if judge else None) as ctx:
+        mappings = semantic_mapping.map_features(ctx, run, list(sources), list(targets), synonyms, scope, reviews, judge)
+        if judge_error:
+            ctx.run.error = f"LLM niedostępny, użyto heurystyki: {judge_error}"
     db.commit()
 
     # 5. Gap analysis

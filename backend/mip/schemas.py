@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -148,6 +148,8 @@ class AnalysisCreate(BaseModel):
         AnalysisScope.INTEGRATION, AnalysisScope.TESTING,
     ]
     repository_snapshots: AnalysisSnapshots = AnalysisSnapshots()
+    # "heuristic" (no LLM) or "anthropic" (Claude judges equivalence). Defaults to MIP_AI_PROVIDER.
+    mapping_provider: Literal["heuristic", "anthropic"] | None = None
 
 
 class AnalysisAccepted(BaseModel):
@@ -278,6 +280,8 @@ class MappingOut(BaseModel):
     candidates: list[MappingCandidate]
     coverage: dict[str, str]
     open_gaps: int
+    method: str | None = None
+    findings: list[dict[str, Any]] = []
 
 
 class MappingDetail(MappingOut):

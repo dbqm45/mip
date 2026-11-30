@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, MappingProvider } from '../api';
 import { useAsync } from '../hooks';
 import { CoverageLegend, Empty, StatusBar, StatusBadge } from '../components/ui';
 import {
@@ -12,6 +12,13 @@ import { SCOPES } from './NewProject';
 export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: string }) {
   const { projectId, source, target, dashboard, refresh } = useProject();
   const [error, setError] = useState<string>();
+  const [provider, setProvider] = useState<MappingProvider>(() => {
+    try { return (localStorage.getItem('mip.provider') as MappingProvider) || 'heuristic'; } catch { return 'heuristic'; }
+  });
+  const choose = (p: MappingProvider) => {
+    setProvider(p);
+    try { localStorage.setItem('mip.provider', p); } catch { /* storage unavailable */ }
+  };
   const running = !!dashboard?.running_analysis;
   const start = async () => {
     if (!source || !target) return;
@@ -19,12 +26,18 @@ export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: stri
     try {
       await api.startAnalysis(projectId, {
         source_application_id: source.id, target_application_id: target.id, analysis_scope: SCOPES.map((s) => s[0]),
+        mapping_provider: provider,
       });
       refresh();
     } catch (e) { setError((e as Error).message); }
   };
   return (
     <div className="run-btn">
+      <select aria-label="Sposób mapowania" value={provider} onChange={(e) => choose(e.target.value as MappingProvider)}
+              title="Heurystyka porównuje nazwy; Claude czyta kod obu stron i ocenia równoważność zachowania">
+        <option value="heuristic">Mapowanie: heurystyka</option>
+        <option value="anthropic">Mapowanie: Claude (LLM)</option>
+      </select>
       <button className="btn primary" onClick={start} disabled={running || !source || !target}>
         {running ? 'Analiza w toku…' : label}
       </button>
