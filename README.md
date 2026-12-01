@@ -42,6 +42,8 @@ Sposoby uruchomienia (wystarczy jeden):
 docker compose up --build
 ```
 
+`scripts/demo.sh` używa własnego środowiska Pythona (`backend/.venv`) i własnej bazy (`backend/mip-demo.db`), więc nie instaluje pakietów globalnie i nie rusza bazy deweloperskiej `backend/mip.db`. Opcja `--reset` tworzy bazę demo od nowa.
+
 W Dockerze demo ładuje się samo przy pierwszym starcie (`MIP_SEED_DEMO=true`). Na pustej liście projektów jest też przycisk **„Załaduj dane demonstracyjne”** (`POST /api/v1/demo`), a z terminala działa `cd backend && python -m mip.seed` (`--reset` tworzy demo od nowa).
 
 ## Uruchomienie lokalne
