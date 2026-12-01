@@ -1,0 +1,1 @@
+{ "name": "communication-service", "dependencies": { "express": "^4.19.0", "kafkajs": "^2.2.4" } }

@@ -77,7 +77,7 @@ def llm_project(client, demo):
     sdk = anthropic.Anthropic(api_key="test", max_retries=0,
                               http_client=httpx2.Client(transport=httpx2.MockTransport(fake.handler)))
     mp = pytest.MonkeyPatch()
-    mp.setattr(llm, "make_judge", lambda: llm.AnthropicJudge(client=sdk))
+    mp.setattr(llm, "make_judge", lambda provider="anthropic": llm.AnthropicJudge(client=sdk))
     r = client.post(f"{API}/projects/{demo['project']['id']}/analyses", json={
         "source_application_id": demo["source"]["id"], "target_application_id": demo["target"]["id"],
         "mapping_provider": "anthropic"})

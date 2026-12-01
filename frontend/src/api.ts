@@ -55,7 +55,8 @@ export interface LlmFinding {
   dimension: string; severity: string; description: string; intentional_difference_suspected: boolean;
   source_path: string; source_line: number | null; target_path: string | null; target_line: number | null;
 }
-export type MappingProvider = 'heuristic' | 'anthropic';
+export type MappingProvider = 'heuristic' | 'anthropic' | 'demo';
+export interface DemoState { project_id: string | null; loading: boolean; status?: string }
 export interface DecisionRec { id: string; mapping_id: string | null; decision: Decision; comment: string | null; reviewer: string; created_at: string; source_feature_id: string }
 export interface MappingDetail extends Mapping {
   decisions: DecisionRec[]; source_evidence: Evidence[]; target_evidence: Record<string, Evidence[]>;
@@ -148,6 +149,8 @@ const qs = (p: Record<string, string | number | boolean | undefined | null>) => 
 
 export const api = {
   projects: () => req<ProjectSummary[]>('GET', '/projects'),
+  demo: () => req<DemoState>('GET', '/demo'),
+  loadDemo: () => req<DemoState>('POST', '/demo'),
   project: (id: string) => req<ProjectSummary>('GET', `/projects/${id}`),
   createProject: (b: { name: string; description?: string }) => req<ProjectSummary>('POST', '/projects', b),
   updateProject: (id: string, b: Partial<{ name: string; description: string; config: Record<string, unknown> }>) =>

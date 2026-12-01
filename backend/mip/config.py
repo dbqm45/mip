@@ -42,6 +42,8 @@ class Settings:
             o.strip() for o in os.getenv("MIP_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()
         )
     )
+    # Load the demo project (sample repositories from ./samples) on startup when the database has no projects.
+    seed_demo: bool = field(default_factory=lambda: _bool("MIP_SEED_DEMO", False))
     max_file_bytes: int = 512 * 1024
 
 

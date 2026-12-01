@@ -5,7 +5,7 @@ import { useAsync } from '../hooks';
 import {
   Confidence, Drawer, Empty, ErrorNote, EvidenceList, Loading, Pager, RunPill, Select, SideMark, StatusBadge, Tag,
 } from '../components/ui';
-import { fmtDate, RUN_STATUS_LABEL, shortSha, STATUS_LABEL } from '../labels';
+import { fmtDate, shortSha, STATUS_LABEL, TEST_RESULT_LABEL } from '../labels';
 import { useProject } from './ProjectLayout';
 
 const LIMIT = 100;
@@ -223,7 +223,7 @@ export function RunsTable({ runs, withFeature }: { runs: VerificationRun[]; with
           <Fragment key={r.id}>
             <tr>
               {withFeature && <td>{r.feature_name}</td>}
-              <td><RunPill status={r.result} label={RUN_STATUS_LABEL[r.result] ?? r.result} />
+              <td><RunPill status={r.result} label={TEST_RESULT_LABEL[r.result] ?? r.result} />
                 {r.on_current_snapshot === false && r.commit_sha && <span className="small muted"> (stary snapshot)</span>}</td>
               <td className="mono small">{r.command}</td>
               <td className="mono small" title={r.commit_sha ?? ''}>{shortSha(r.commit_sha)}</td>

@@ -311,7 +311,7 @@ legend { font-weight: 600; font-size: 16px; padding: 0 6px; display: flex; gap: 
 .ov-facts > div { background: var(--frame); border: 1px solid var(--frame-line); border-radius: var(--r-l); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
 .ov-facts strong { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
 .run-btn { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.run-btn select { height: 42px; background: var(--card); border-color: #e0e0e6; }
+.run-btn select { max-width: 240px; height: 42px; background: var(--card); border-color: #e0e0e6; }
 .footnote { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 /* ---------- project list */

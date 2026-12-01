@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .api import analysis, dashboard, features, gaps, projects, verification
+from .api import analysis, dashboard, demo, features, gaps, projects, verification
 from .config import settings
 from .db import init_db
 
@@ -19,7 +19,23 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    if settings.seed_demo:
+        _seed_if_empty()
     yield
+
+
+def _seed_if_empty() -> None:
+    """MIP_SEED_DEMO=true: load the demo project on first start (empty database)."""
+    from sqlalchemy import func, select
+
+    from . import seed
+    from .db import SessionLocal
+    from .models import Project
+    from .services import jobs
+
+    with SessionLocal() as db:
+        if (db.scalar(select(func.count(Project.id))) or 0) == 0:
+            jobs.submit(seed.seed_demo)
 
 
 app = FastAPI(
@@ -49,5 +65,6 @@ def health():
     return {"status": "ok", "ai_provider": settings.ai_provider}
 
 
-for r in (projects.router, analysis.router, features.router, gaps.router, verification.router, dashboard.router):
+for r in (projects.router, analysis.router, features.router, gaps.router, verification.router, dashboard.router,
+          demo.router):
     app.include_router(r, prefix="/api/v1")

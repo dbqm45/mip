@@ -6,4 +6,5 @@ export const routes: RouteObject[] = [
   { path: '/accounts/:accountId/edit', element: <AccountEdit /> },
   { path: '/orders', element: <OrderList /> },
   { path: '/orders/:orderId', element: <OrderDetails /> },
+  { path: '/messages', element: <MessageList /> },
 ];

@@ -154,9 +154,9 @@ def _pipeline(db: Session, run: AnalysisRun) -> None:
     run.config = {
         "provider": provider,
         "mapping_provider": provider,
-        "llm": {"model": settings.llm_model, "effort": settings.llm_effort, "prompt_version": llm.LLM_PROMPT_VERSION,
+        "llm": {"model": llm.DEMO_MODEL if provider == "demo" else settings.llm_model, "effort": settings.llm_effort, "prompt_version": llm.LLM_PROMPT_VERSION,
                 "max_calls": settings.llm_max_calls, "max_candidates": settings.llm_max_candidates}
-        if provider == "anthropic" else None,
+        if provider in ("anthropic", "demo") else None,
         "prompt_versions": PROMPT_VERSIONS,
         "synonyms": synonyms,
         "scope": sorted(scope),
@@ -193,9 +193,9 @@ def _pipeline(db: Session, run: AnalysisRun) -> None:
 
     # 4. Semantic mapping
     judge, judge_error = None, None
-    if provider == "anthropic":
+    if provider in ("anthropic", "demo"):
         try:
-            judge = llm.make_judge()
+            judge = llm.make_judge(provider)
         except Exception as exc:  # e.g. SDK not installed or no credentials: continue heuristically, say so
             judge_error = f"{type(exc).__name__}: {exc}"[:500]
             log.warning("LLM judge unavailable: %s", judge_error)

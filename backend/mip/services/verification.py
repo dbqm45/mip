@@ -31,7 +31,8 @@ def _execute(cmd: str, cwd: str) -> tuple[int, str]:
     return proc.returncode, out[-MAX_OUTPUT:]
 
 
-def run_verification(run_id: str) -> None:
+def run_verification(run_id: str, force: bool = False) -> None:
+    """Run a queued verification. `force` is used only by the demo seed for the bundled sample repositories."""
     with SessionLocal() as db:
         run = db.get(VerificationRun, run_id)
         if run is None:
@@ -40,7 +41,7 @@ def run_verification(run_id: str) -> None:
         run.started_at = utcnow()
         db.commit()
         try:
-            if not settings.allow_local_verification:
+            if not (force or settings.allow_local_verification):
                 run.result = VerificationResult.ERROR
                 run.output = ("Wykonywanie testów jest wyłączone. Ustaw MIP_ALLOW_LOCAL_VERIFICATION=true "
                               "(tylko środowisko deweloperskie) albo podłącz izolowany runner.")

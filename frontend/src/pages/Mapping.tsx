@@ -110,7 +110,9 @@ function MappingRow({ m, onOpen }: { m: Mapping; onOpen: () => void }) {
         <strong>{m.source_feature.name}</strong>
         <span className="small muted">
           {m.source_feature.business_capability}
-          {m.method === 'llm' && <> · <span className="method-llm" title="Równoważność oceniona przez Claude na podstawie kodu">ocena AI</span></>}
+          {m.method === 'llm' && (m.llm_usage?.model === 'demo-mock'
+            ? <> · <span className="method-llm" title="Symulacja oceny modelu w danych demonstracyjnych, bez wywołania API">symulacja AI</span></>
+            : <> · <span className="method-llm" title="Równoważność oceniona przez Claude na podstawie kodu">ocena AI</span></>)}
           {m.method === 'heuristic_fallback' && <> · <span className="method-fallback" title="Analiza LLM nie powiodła się — wynik heurystyczny">bez LLM</span></>}
           {m.findings.length > 0 && <> · {m.findings.length} różn.</>}
         </span>
@@ -165,7 +167,7 @@ function MappingDrawer({ id, onClose, onChanged }: { id: string | null; onClose:
             <Tag>{RELATION_LABEL[detail.relation_type]}</Tag>
             <Tag tone={detail.review_required ? 'warn' : 'neutral'}>{REVIEW_LABEL[detail.review_status]}</Tag>
             {detail.relation_type !== 'NO_EQUIVALENT' && <Confidence value={detail.confidence} />}
-            <Tag tone={detail.method === 'llm' ? 'ai' : detail.method === 'heuristic_fallback' ? 'warn' : 'neutral'}>{METHOD_LABEL[detail.method ?? 'heuristic']}</Tag>
+            <Tag tone={detail.method === 'llm' ? 'ai' : detail.method === 'heuristic_fallback' ? 'warn' : 'neutral'}>{detail.llm_usage?.model === 'demo-mock' ? 'symulacja LLM (demo)' : METHOD_LABEL[detail.method ?? 'heuristic']}</Tag>
             {detail.llm_usage && (
               <span className="small muted" title={`wejście ${detail.llm_usage.input_tokens}, z cache ${detail.llm_usage.cache_read_input_tokens}, zapis cache ${detail.llm_usage.cache_creation_input_tokens}, wyjście ${detail.llm_usage.output_tokens}`}>
                 {fmtTokens(detail.llm_usage.total_tokens)} tokenów · {fmtUsd(detail.llm_usage.cost_usd)} · {detail.llm_usage.model}

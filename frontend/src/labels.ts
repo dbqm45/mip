@@ -81,6 +81,9 @@ export const RUN_STATUS_LABEL: Record<string, string> = {
   QUEUED: 'W kolejce', RUNNING: 'W toku', COMPLETED: 'Zakończona', FAILED: 'Błąd',
   PASSED: 'Zaliczona', ERROR: 'Błąd wykonania',
 };
+export const TEST_RESULT_LABEL: Record<string, string> = {
+  QUEUED: 'W kolejce', RUNNING: 'W toku', PASSED: 'Zaliczona', FAILED: 'Niezaliczona', ERROR: 'Błąd wykonania',
+};
 export const AGENT_LABEL: Record<string, string> = {
   architecture_discovery: 'Architektura',
   feature_discovery: 'Odkrywanie funkcjonalności',

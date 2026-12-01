@@ -149,7 +149,8 @@ class AnalysisCreate(BaseModel):
     ]
     repository_snapshots: AnalysisSnapshots = AnalysisSnapshots()
     # "heuristic" (no LLM) or "anthropic" (Claude judges equivalence). Defaults to MIP_AI_PROVIDER.
-    mapping_provider: Literal["heuristic", "anthropic"] | None = None
+    # "demo" simulates the LLM judge offline (no API call, zero cost) for exploring the UI.
+    mapping_provider: Literal["heuristic", "anthropic", "demo"] | None = None
 
 
 class AnalysisAccepted(BaseModel):
