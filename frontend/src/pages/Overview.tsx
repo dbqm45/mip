@@ -38,6 +38,7 @@ export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: stri
               title="Heurystyka porównuje nazwy; Claude czyta kod obu stron i ocenia równoważność zachowania">
         <option value="heuristic">Mapowanie: heurystyka</option>
         <option value="anthropic">Mapowanie: Claude (LLM)</option>
+        <option value="demo">Mapowanie: symulacja LLM (demo)</option>
       </select>
       <button className="btn primary" onClick={start} disabled={running || !source || !target}>
         {running ? 'Analiza w toku…' : label}

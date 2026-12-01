@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -239,7 +240,97 @@ def _is_auth_error(exc: Exception) -> bool:
     return "authentication method" in str(exc)
 
 
-def make_judge() -> AnthropicJudge:
+# --------------------------------------------------------------------------- demo judge (offline)
+
+DEMO_MODEL = "demo-mock"
+_RE_JAVA_PARAM = re.compile(r"@RequestParam[^)]*\)\s*[\w<>]+\s+(\w+)")
+_RE_PY_PARAM = re.compile(r"(\w+)\s*:\s*[\w|. \[\]]+(?:=|,|\))")
+_IGNORED_PARAMS = {"id", "payload", "dto", "body", "user", "request", "self", "filter", "return"}
+
+
+def _params(endpoint: dict) -> set[str]:
+    lines = (endpoint.get("snippet") or "").splitlines()
+    offset = max(0, (endpoint.get("line") or 0) - (endpoint.get("snippet_start") or endpoint.get("line") or 0))
+    snippet = "\n".join(lines[offset:])  # start at the endpoint itself, not at code above it
+    head = snippet.split("{", 1)[0] if endpoint.get("file", "").endswith((".java", ".kt")) else snippet.split(":\n", 1)[0]
+    names = set(_RE_JAVA_PARAM.findall(head)) | set(_RE_PY_PARAM.findall(head))
+    return {n for n in names if n.lower() not in _IGNORED_PARAMS and not n.lower().endswith("_id") and n != "str"}
+
+
+class DemoJudge:
+    """Offline stand-in for the LLM judge, used by the demo data and `mapping_provider: "demo"`.
+
+    It does NOT call any model: it derives a judgement from the same code excerpts (query parameters and
+    authorization rules visible in the snippets), so the LLM screens can be explored without an API key.
+    Token counts are estimated from the prompt length and the cost is zero. Results are labelled DEMO.
+    """
+
+    def __init__(self):
+        self.model = DEMO_MODEL
+        self.effort = "demo"
+        self.calls = 0
+
+    def judge(self, source: dict, candidates: list[dict], dimensions: list[str]) -> JudgeResult:
+        from .vocabulary import DEFAULT_SYNONYMS, SynonymIndex, operation_similarity
+
+        self.calls += 1
+        syn = SynonymIndex(DEFAULT_SYNONYMS)
+        sc = source.get("components") or {}
+        verdicts, findings, accepted = [], [], []
+        for c in candidates:
+            tc = c.get("components") or {}
+            score = 0.6 * syn.similarity(sc.get("resource", ""), tc.get("resource", "")) + 0.4 * operation_similarity(
+                sc.get("operation", ""), tc.get("operation", ""))
+            if score < 0.6:
+                verdicts.append(CandidateVerdict(target_feature_id=c["id"], verdict="NOT_EQUIVALENT",
+                                                 reason="[DEMO] inna odpowiedzialność biznesowa"))
+                continue
+            accepted.append(c)
+            local: list[Finding] = []
+            for se in sc.get("api_endpoints", []):
+                te = next((e for e in tc.get("api_endpoints", []) if e.get("method") == se.get("method")), None)
+                if te is None:
+                    continue
+                missing = sorted(_params(se) - _params(te))
+                if missing:
+                    local.append(Finding(
+                        dimension="API", severity="MEDIUM",
+                        description=f"[DEMO] A nie obsługuje parametru: {', '.join(missing)}",
+                        intentional_difference_suspected=False, source_path=se["file"], source_line=se.get("line"),
+                        target_path=te.get("file"), target_line=te.get("line")))
+                if se.get("secured") and not te.get("secured"):
+                    local.append(Finding(
+                        dimension="SECURITY", severity="HIGH",
+                        description="[DEMO] w B endpoint wymaga roli, w A nie widać kontroli dostępu",
+                        intentional_difference_suspected=False, source_path=se["file"], source_line=se.get("line"),
+                        target_path=te.get("file"), target_line=te.get("line")))
+            findings += local
+            verdicts.append(CandidateVerdict(
+                target_feature_id=c["id"], verdict="PARTIAL" if local else "EQUIVALENT",
+                reason="[DEMO] ta sama odpowiedzialność" + (", różnice w kontrakcie" if local else "")))
+        dims = [DimensionAssessment(dimension=d, coverage="PARTIAL" if any(f.dimension == d for f in findings) else "FULL",
+                                    note="[DEMO]") for d in dimensions if d in {"API", "SECURITY"}]
+        judgement = MappingJudgement(
+            candidates=verdicts, dimensions=dims, findings=findings,
+            confidence=0.78 if findings else (0.86 if accepted else 0.8),
+            human_review_required=bool(findings),
+            rationale="[DEMO] Symulowana ocena modelu na podstawie wycinków kodu — bez wywołania API.",
+            missing_information=[],
+        )
+        prompt_tokens = len(render_request(source, candidates, dimensions)) // 4
+        system_tokens = len(SYSTEM_PROMPT) // 4
+        usage = {"input_tokens": prompt_tokens, "output_tokens": 120 + 60 * len(findings),
+                 "cache_read_input_tokens": system_tokens if self.calls > 1 else 0,
+                 "cache_creation_input_tokens": 0 if self.calls > 1 else system_tokens}
+        return JudgeResult(source_id=source["id"], judgement=judgement, usage=usage, model=DEMO_MODEL)
+
+    def judge_many(self, jobs: list[tuple[dict, list[dict], list[str]]]) -> dict[str, JudgeResult]:
+        return {r.source_id: r for r in (self.judge(*j) for j in jobs)}
+
+
+def make_judge(provider: str = "anthropic"):
+    if provider == "demo":
+        return DemoJudge()
     return AnthropicJudge()
 
 

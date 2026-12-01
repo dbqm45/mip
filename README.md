@@ -22,6 +22,28 @@ samples/    przykładowe aplikacje B i A (mikroserwisy Java/Spring, Python/FastA
 docs/       dokumenty projektowe
 ```
 
+## Szybki podgląd na danych demonstracyjnych
+
+Nie musisz podawać własnych repozytoriów. MIP ma wbudowany projekt demonstracyjny na przykładowych repozytoriach z `samples/`: 6 serwisów aplikacji B (Java/Spring, Python, Node, React) i 5 serwisów aplikacji A.
+
+Demo przechodzi przez prawdziwy pipeline (skan i analiza), a do tego zawiera:
+- decyzje recenzenta (akceptacja, „świadoma różnica”);
+- zadania w backlogu z osobami;
+- dwa prawdziwie uruchomione testy: zaliczony (account-service) i niezaliczony (profile-service);
+- drugą analizę w trybie „symulacja LLM”, która pokazuje ekrany oceny modelu bez klucza API i bez kosztów (wyniki oznaczone `[DEMO]`, model `demo-mock`).
+
+Sposoby uruchomienia (wystarczy jeden):
+
+```bash
+./scripts/demo.sh
+```
+
+```bash
+docker compose up --build
+```
+
+W Dockerze demo ładuje się samo przy pierwszym starcie (`MIP_SEED_DEMO=true`). Na pustej liście projektów jest też przycisk **„Załaduj dane demonstracyjne”** (`POST /api/v1/demo`), a z terminala działa `cd backend && python -m mip.seed` (`--reset` tworzy demo od nowa).
+
 ## Uruchomienie lokalne
 
 Backend (Python ≥ 3.11):
@@ -84,6 +106,7 @@ Każdy wynik agenta jest walidowany schematem Pydantic (`agents/contracts.py`) p
 
 Sposób mapowania wybierasz przy każdej analizie (lista obok przycisku „Uruchom analizę” albo pole `mapping_provider` w `POST /projects/{id}/analyses`). Domyślną wartość ustawia `MIP_AI_PROVIDER`.
 
+- **`demo`**: symulacja oceny LLM bez wywołania API, do oglądania ekranów (wyniki oznaczone `[DEMO]`, koszt 0).
 - **`heuristic`** (domyślnie): deterministyczne dopasowanie po zasobach, operacjach i słowniku synonimów (do nadpisania w `project.config.synonyms`). Nie wymaga klucza ani nic nie kosztuje.
 - **`anthropic`**: heurystyka wybiera kandydatów z A, w tym funkcjonalności o tej samej operacji, ale zupełnie innych nazwach. Następnie Claude (`agents/llm.py`) czyta wycinki kodu obu stron i dla każdej funkcjonalności B ocenia każdego kandydata (`EQUIVALENT` / `PARTIAL` / `NOT_EQUIVALENT`), pokrycie wymiarów oraz konkretne różnice w zachowaniu (np. brak filtra, walidacji, autoryzacji), każdą z odwołaniem do pliku i linii.
 
@@ -122,6 +145,7 @@ Dane uwierzytelniające: `ANTHROPIC_API_KEY` w środowisku backendu albo profil 
 | `MIP_LLM_MAX_CANDIDATES` | `5` | ilu kandydatów z A model ocenia dla jednej funkcjonalności B |
 | `MIP_LLM_PRICING` | — | nadpisanie cennika, np. `{"claude-opus-5-5": {"input": 4, "output": 20, "cache_read": 0.2, "cache_write": 5}}` (USD / 1 mln tokenów) |
 | `MIP_LLM_CONCURRENCY` | `4` | równoległe wywołania |
+| `MIP_SEED_DEMO` | `false` | przy pierwszym starcie (pusta baza) tworzy projekt demonstracyjny z `samples/` |
 | `MIP_CORS_ORIGINS` | `http://localhost:5173` | dozwolone originy UI |
 
 Tożsamość recenzenta w MVP pochodzi z nagłówka `X-User` (pole „Recenzent” w UI). SSO i RBAC na poziomie projektu są w planach.

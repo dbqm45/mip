@@ -10,6 +10,10 @@ export default function App() {
       <Route path="/orders" element={<OrderList />} />
       <Route path="/orders/:id" element={<OrderDetails />} />
       <Route path="/reports" element={<Reports />} />
+      <Route path="/notifications" element={<NotificationList />} />
+      <Route path="/notifications/templates" element={<NotificationTemplates />} />
+      <Route path="/invoices" element={<InvoiceList />} />
+      <Route path="/invoices/:id" element={<InvoiceDetails />} />
     </Routes>
   );
 }

@@ -17,6 +17,8 @@ services:
       MIP_DATABASE_URL: postgresql+psycopg://mip:mip@db:5432/mip
       MIP_CORS_ORIGINS: http://localhost:8080
       MIP_AI_PROVIDER: ${MIP_AI_PROVIDER:-heuristic}
+      # Demo project from ./samples on first start (empty database). Set to false for real use.
+      MIP_SEED_DEMO: ${MIP_SEED_DEMO:-true}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       db: { condition: service_healthy }

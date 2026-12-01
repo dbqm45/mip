@@ -132,3 +132,26 @@ def test_dashboard_and_export(client, demo):
     csv = client.get(f"{API}/projects/{pid}/export?format=csv")
     assert csv.status_code == 200 and "customer.export" in csv.text
     assert client.get(f"{API}/projects/{pid}/export?format=json").json()["mappings"]
+
+
+def test_demo_endpoint_creates_demo_project(client):
+    from mip import seed
+
+    r = client.post(f"{API}/demo")  # MIP_SYNC_JOBS: the seed runs inline
+    assert r.status_code in (200, 202)
+    state = client.get(f"{API}/demo").json()
+    assert state["project_id"] and not state["loading"]
+    pid = state["project_id"]
+    runs = client.get(f"{API}/projects/{pid}/analyses").json()
+    assert [r["status"] for r in runs] == ["COMPLETED", "COMPLETED"]
+    assert runs[0]["config"]["mapping_provider"] == "demo"  # newest first: offline LLM simulation
+    assert runs[0]["summary"]["llm"]["cost_usd"] == 0
+    verifications = {v["feature_key"]: v["result"] for v in client.get(f"{API}/projects/{pid}/verification-runs").json()}
+    assert verifications == {"account.details": "PASSED", "profile.addresses": "FAILED"}
+    assert client.get(f"{API}/projects/{pid}/decisions").json()
+    m = next(m for m in client.get(f"{API}/projects/{pid}/mappings?limit=500").json()["items"]
+             if m["source_feature"]["key"] == "customer.list")
+    assert m["method"] == "llm" and any("status" in f["description"] for f in m["findings"])
+    # a second call does not create another project
+    assert client.post(f"{API}/demo").json()["status"] == "exists"
+    assert sum(p["name"] == seed.DEMO_NAME for p in client.get(f"{API}/projects").json()) == 1
