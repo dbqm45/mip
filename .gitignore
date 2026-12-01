@@ -7,3 +7,4 @@ backend/mip.db*
 backend/.mip-work/
 .pytest_cache/
 .env
+backend/mip-demo.db*
