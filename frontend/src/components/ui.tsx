@@ -1,20 +1,24 @@
 import { createContext, CSSProperties, ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Icon, IconName } from './icons';
 import type { Coverage, Evidence } from '../api';
 import {
-  COVERAGE_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtDate, STATUS_LABEL, STATUS_ORDER, shortSha, stateOf, StateKind, Tone,
+  COVERAGE_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtDate, STATUS_LABEL, STATUS_ORDER, shortSha, stateOf, StateKind, TERMS, Tone,
 } from '../labels';
 
 /**
  * A state, always as icon + word, in the tone the registry (`STATES` in labels.ts) gives it. `label` replaces the word
  * where the API sends its own; `title` the hint.
  */
-export function Pill({ kind, value, label, title }: { kind: StateKind; value: string; label?: ReactNode; title?: string }) {
+export function Pill({ kind, value, label, title, text }: {
+  kind: StateKind; value: string; label?: ReactNode; title?: string;
+  /** the word in the state's colour, without the badge (a list where a dot already marks the state) */
+  text?: boolean;
+}) {
   const s = stateOf(kind, value);
   return (
-    <span className={`pill tone-${s.tone}`} title={title ?? s.hint}>
+    <span className={`pill tone-${s.tone}${text ? ' is-text' : s.outline ? ' is-outline' : ''}`} title={title ?? s.hint}>
       <Icon name={s.icon} size={14} stroke={2.4} className={s.spin ? 'spin' : undefined} />
       {label ?? s.label}
     </span>
@@ -31,13 +35,16 @@ export function Tag({ children, tone, mono, title }: { children: ReactNode; tone
  * `to` makes the tile a link to the list it counts (filtered), `sub` adds a line of detail. `plain` drops the frame,
  * for a figure inside a row.
  */
-export function StatCard({ value, of, label, sub, tone, to, title, plain }: {
+export function StatCard({ value, of, label, sub, tone, to, title, plain, state }: {
   value?: ReactNode; of?: ReactNode; label: ReactNode; sub?: ReactNode; tone?: Tone; to?: string; title?: string; plain?: boolean;
+  /** a tile for a state: filled with the state's colours, its icon beside the number */
+  state?: { kind: StateKind; value: string };
 }) {
-  const className = `stat${plain ? ' plain' : ''}${tone ? ` tone-${tone}` : ''}`;
+  const s = state && stateOf(state.kind, state.value);
+  const className = `stat${plain ? ' plain' : ''}${s ? ` tinted tone-${s.tone}${s.outline ? ' is-outline' : ''}` : tone ? ` tone-${tone}` : ''}`;
   const body = (
     <>
-      {value != null && <span className="v">{value}{of != null && <small> / {of}</small>}</span>}
+      {value != null && <span className="v">{value}{of != null && <small> / {of}</small>}{s && <Icon name={s.icon} size={18} stroke={2} />}</span>}
       <span className="l">{label}</span>
       {sub && <span className="sub">{sub}</span>}
     </>
@@ -46,6 +53,9 @@ export function StatCard({ value, of, label, sub, tone, to, title, plain }: {
     ? <Link className={className} to={to} title={title}>{body}</Link>
     : <div className={className} title={title}>{body}</div>;
 }
+
+/** The screen a page belongs to when it is one view of several (HubLayout): its title, sentence and views. */
+export const HubContext = createContext<{ title: string; subtitle: string; views: { to: string; label: string }[] } | undefined>(undefined);
 
 /**
  * The top of every page: an optional way back (or `eyebrow` above the title), the title, one sentence on what the page
@@ -56,17 +66,28 @@ export function PageHeader({ title, subtitle, back, eyebrow, context, actions, h
   title: ReactNode; subtitle?: ReactNode; back?: { to: string; label: string }; eyebrow?: ReactNode;
   context?: ReactNode; actions?: ReactNode; hero?: boolean;
 }) {
-  return (
+  const hub = useContext(HubContext);
+  const head = (
     <header className={`page-head${hero ? ' hero' : ''}`}>
       <div className="ph-main">
         {back && <Link to={back.to} className="back">{back.label}</Link>}
         {eyebrow}
-        <h1>{title}</h1>
-        {subtitle && <p className="ph-sub">{subtitle}</p>}
+        <h1>{hub ? hub.title : title}</h1>
+        {(subtitle ?? hub?.subtitle) && <p className="ph-sub">{subtitle ?? hub?.subtitle}</p>}
         {context && <div className="ph-context">{context}</div>}
       </div>
       {actions && <div className="ph-actions">{actions}</div>}
     </header>
+  );
+  if (!hub) return head;
+  // one of several views of a screen: the screen's title, then the views, the open one marked
+  return (
+    <div className="page-head-wrap">
+      {head}
+      <nav className="views" aria-label={`${hub.title} views`}>
+        {hub.views.map((v) => <NavLink key={v.to} to={v.to} end className={({ isActive }) => (isActive ? 'active' : '')}>{v.label}</NavLink>)}
+      </nav>
+    </div>
   );
 }
 
@@ -239,6 +260,21 @@ export function FilterBar({ label = 'Filters', search, toggles, status, area, le
   );
 }
 
+/** One of a few ways to cut a list, as tabs on a track; each with how many it holds. */
+export function Segmented<V extends string>({ value, onChange, options, label }: {
+  value: V; onChange: (v: V) => void; options: { value: V; label: ReactNode; count?: number }[]; label: string;
+}) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)}>
+          {o.label}{o.count != null && <span className="n">{o.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The search box of a filter bar: applied on Enter or when it loses focus, so the list does not reload on every key. */
 export function SearchField({ value, onChange, placeholder, label = 'Search' }: {
   value: string; onChange: (v: string) => void; placeholder?: string; label?: string;
@@ -325,7 +361,7 @@ export function CoverageLegend() {
 }
 
 /** The legend of the side-by-side views (Compare, Architecture): what works where. */
-export function PresenceLegend({ partial = 'Partial', none = 'No equivalent' }: { partial?: string; none?: string }) {
+export function PresenceLegend({ partial = 'Partial', none = TERMS.noEquivalent }: { partial?: string; none?: string }) {
   return (
     <Legend items={[
       { label: 'Works here', swatch: 'tone-on' }, { label: 'Does not work here', swatch: 'tone-off' },
@@ -359,15 +395,17 @@ export function Banner({ tone, icon, title, verdict, actions, children }: {
 }
 
 /** How a set divides over the states of one kind, as one bar (the migration status of features by default). */
-export function StatusBar({ dist, total, kind = 'status', order = STATUS_ORDER, label = 'Status distribution' }: {
+export function StatusBar({ dist, total, kind = 'status', order = STATUS_ORDER, label = 'Status distribution', size }: {
   dist: Record<string, number>; total?: number; kind?: StateKind; order?: readonly string[]; label?: string;
+  /** `large` for the bar that is the headline of a page */
+  size?: 'large';
 }) {
   const sum = total ?? Object.values(dist).reduce((a, b) => a + b, 0);
-  if (!sum) return <div className="statusbar empty" />;
+  if (!sum) return <div className="statusbar is-empty" />;
   return (
-    <div className="statusbar" role="img" aria-label={label}>
+    <div className={`statusbar${size ? ` ${size}` : ''}`} role="img" aria-label={`${label}: ${order.filter((s) => dist[s]).map((s) => `${dist[s]} ${stateOf(kind, s).label}`).join(', ')}`}>
       {order.filter((s) => dist[s]).map((s) => (
-        <span key={s} className="seg" style={{ flexGrow: dist[s], '--c': stateOf(kind, s).color } as CSSProperties}
+        <span key={s} className={`seg${stateOf(kind, s).outline ? ' is-outline' : ''}`} style={{ flexGrow: dist[s], '--c': stateOf(kind, s).color } as CSSProperties}
               title={`${kind === 'status' ? STATUS_LABEL[s] : stateOf(kind, s).label}: ${dist[s]}`} />
       ))}
     </div>
@@ -378,7 +416,7 @@ export function Confidence({ value }: { value: number }) {
   const v = Math.round(value * 100);
   const tone = v >= 85 ? 'good' : v >= 70 ? 'mid' : 'low';
   return (
-    <span className={`conf conf-${tone}`} title="Analysis confidence">
+    <span className={`conf conf-${tone}`} title={`The tool is ${v}% sure`}>
       <span className="conf-bar"><span style={{ width: `${v}%` }} /></span>
       {v}%
     </span>
@@ -586,6 +624,98 @@ export function TimelineCards({ entries }: { entries: TimelineEntry[] }) {
           </li>
         );
       })}
+    </ol>
+  );
+}
+
+export interface PairSide { name: ReactNode; sub?: ReactNode }
+
+/**
+ * A feature of B and what A has for it, on one line: B on the left, A on the right (or a dashed box saying why
+ * there is none), joined by a line in the colour of the state with the state's word on it. `note` is one line under
+ * it (what differs, what is missing). The whole row opens the feature (`onOpen`).
+ */
+export function PairRow({ b, a, none, status, onOpen, selected, note, label }: {
+  b: PairSide; a?: PairSide; none?: ReactNode; status: string; onOpen?: () => void; selected?: boolean; note?: ReactNode; label?: ReactNode;
+}) {
+  const s = stateOf('status', status);
+  const body = (
+    <>
+      <span className="pair-node"><SideMark side="B" /><span className="pair-text"><strong>{b.name}</strong>{b.sub && <span>{b.sub}</span>}</span></span>
+      <span className={`pair-link st-${status}`} style={{ '--c': s.outline ? 'var(--cv-full)' : s.color } as CSSProperties} aria-hidden={!label && undefined}>
+        <span className="pair-end" /><span className="pair-line" />{label ?? <Pill kind="status" value={status} />}<span className="pair-line" /><span className="pair-end" />
+      </span>
+      {a
+        ? <span className="pair-node"><SideMark side="A" /><span className="pair-text"><strong>{a.name}</strong>{a.sub && <span>{a.sub}</span>}</span></span>
+        : <span className={`pair-node is-none tone-${s.tone}`}><SideMark side="A" /><span className="pair-text"><strong>{none ?? TERMS.noEquivalent}</strong></span></span>}
+    </>
+  );
+  return (
+    <div className={`pair${selected ? ' is-selected' : ''}`}>
+      {onOpen
+        ? <button type="button" className="pair-row" onClick={onOpen} aria-haspopup="dialog">{body}</button>
+        : <div className="pair-row">{body}</div>}
+      {note && <div className={`pair-note tone-${s.tone}`}><Icon name={s.icon} size={14} stroke={2} />{note}</div>}
+    </div>
+  );
+}
+
+/** A state as a dot only, where the word is next to it (a list of features under a bar). */
+export function StateDot({ kind, value }: { kind: StateKind; value: string }) {
+  const s = stateOf(kind, value);
+  return <span className={`dot tone-${s.tone}${s.outline ? ' is-outline' : ''}`} style={{ '--c': s.color } as CSSProperties} aria-hidden />;
+}
+
+/**
+ * How many of each state, as dots with a count (`dist`), or what each state means (`meanings`), in the order of
+ * `STATUS_ORDER`. Covered is one entry: tested and not tested together, with how many were tested.
+ */
+export function StateKey({ dist, meanings, order = STATUS_ORDER }: { dist?: Record<string, number>; meanings?: boolean; order?: readonly string[] }) {
+  const covered = (dist?.FUNCTIONALLY_VERIFIED ?? 0) + (dist?.IMPLEMENTED ?? 0);
+  const tested = dist?.FUNCTIONALLY_VERIFIED ?? 0;
+  const items = order.filter((s) => s !== 'IDENTIFIED' && s !== 'FUNCTIONALLY_VERIFIED' && (meanings || (s === 'IMPLEMENTED' ? covered : dist?.[s])));
+  return (
+    <span className={`state-key${meanings ? ' is-meanings' : ''}`}>
+      {items.map((s) => {
+        const word = s === 'IMPLEMENTED' ? 'Covered' : stateOf('status', s).label;
+        return (
+          <span key={s}>
+            <StateDot kind="status" value={s === 'IMPLEMENTED' && tested && dist ? 'FUNCTIONALLY_VERIFIED' : s} />
+            {meanings
+              ? <span><strong>{word}:</strong> {s === 'IMPLEMENTED' ? 'A does the same as B' : stateOf('status', s).hint}</span>
+              : <span><strong>{s === 'IMPLEMENTED' ? covered : dist?.[s]}</strong> {word}{s === 'IMPLEMENTED' && (tested === covered ? ', tested' : tested ? `, ${tested} tested` : ', not tested')}</span>}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** The one thing to do next, across the page in ink: what, why in a few words, and the way there. */
+export function NextStep({ title, detail, to, action = 'Start' }: { title: ReactNode; detail?: ReactNode; to: string; action?: string }) {
+  return (
+    <section className="next-step" aria-label="Next step">
+      <span className="next-step-label">Next step</span>
+      <span className="next-step-text"><strong>{title}</strong>{detail && <> <span>{detail}</span></>}</span>
+      <Link className="btn" to={to}>{action}<Icon name="forward" size={16} /></Link>
+    </section>
+  );
+}
+
+/** Work in the order to do it: a number, how many, what, and a line on why; each row opens where it is done. */
+export function StepList({ steps, label }: { label: string; steps: { count: ReactNode; title: ReactNode; detail?: ReactNode; to: string }[] }) {
+  return (
+    <ol className="steps" aria-label={label}>
+      {steps.map((st, i) => (
+        <li key={i}>
+          <Link to={st.to}>
+            <span className="steps-n" aria-hidden>{i + 1}</span>
+            <span className="steps-count">{st.count}</span>
+            <span className="steps-text"><strong>{st.title}</strong>{st.detail && <span>{st.detail}</span>}</span>
+            <Icon name="forward" size={16} />
+          </Link>
+        </li>
+      ))}
     </ol>
   );
 }

@@ -7,13 +7,17 @@ import type { IconName } from './components/icons';
  */
 export const TERMS = {
   /** a feature of B with nothing like it in A: the relation of a mapping, and the start of a gap's title */
-  noEquivalent: 'No equivalent',
+  noEquivalent: 'No counterpart in A',
   /** the migration status of a feature of B with nothing in A */
-  notMigrated: 'Not migrated',
+  notMigrated: 'Missing in A',
   /** a difference people decided to keep: a state of a feature, a mapping, a gap or a requirement */
-  intentionalDifference: 'Intentional difference',
+  intentionalDifference: 'By design',
   /** the action that records it */
-  markIntentional: 'Mark as intentional difference',
+  markIntentional: 'Mark as by design',
+  /** the list of features someone else wrote down (a spreadsheet, an inventory), checked against what the tool found */
+  referenceList: 'Reference list',
+  /** a pair "this feature of B is that feature of A" the tool proposes and a person confirms */
+  pairsToCheck: 'Pairs to check',
   /** the business area a feature belongs to ("Category" is only the kind of a gap) */
   area: 'Area',
   noArea: 'No area',
@@ -34,6 +38,8 @@ export interface StateSpec {
   spin?: boolean;
   /** colour of the state in a chart (a stacked bar) */
   color?: string;
+  /** drawn outlined, in the colour of its tone: found, but nothing shows yet that it works */
+  outline?: boolean;
 }
 
 /**
@@ -43,13 +49,13 @@ export interface StateSpec {
 export const STATES = {
   /** migration status of a feature of B */
   status: {
-    FUNCTIONALLY_VERIFIED: { label: 'Verified', tone: 'ok', icon: 'checkDouble', color: '#15803d', hint: 'Tests passed on the analysed snapshot of A' },
-    IMPLEMENTED: { label: 'Implemented', tone: 'ok', icon: 'check', color: '#62c08a', hint: 'Implementation exists, no test evidence' },
-    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash', color: '#a1a1aa', hint: 'A difference people decided to keep' },
-    PARTIALLY_MIGRATED: { label: 'Partial', tone: 'pr', icon: 'progress', color: '#1d4ed8', hint: 'Part of the scope exists in A' },
-    REQUIRES_REVIEW: { label: 'To review', tone: 'wa', icon: 'wait', color: '#e0a526', hint: 'Uncertain mapping — needs a human decision' },
-    NOT_STARTED: { label: TERMS.notMigrated, tone: 'bad', icon: 'cross', color: '#d1453b', hint: 'No implementation found in A' },
-    IDENTIFIED: { label: 'Identified', tone: 'neu', icon: 'dash', color: '#c9c9d1', hint: 'Feature discovered and described' },
+    FUNCTIONALLY_VERIFIED: { label: 'Covered · tested', tone: 'ok', icon: 'checkDouble', color: '#1f9d55', hint: 'A does the same as B, and a test of A passed' },
+    IMPLEMENTED: { label: 'Covered · not tested', tone: 'ok', icon: 'check', color: '#c9ebd6', outline: true, hint: 'A seems to do the same: found in its code, but no test shows it works yet' },
+    PARTIALLY_MIGRATED: { label: 'Partial', tone: 'wa', icon: 'half', color: '#e0a100', hint: 'A does part of it' },
+    REQUIRES_REVIEW: { label: 'Differs', tone: 'pr', icon: 'neq', color: '#6b4eff', hint: 'A does it, but differently: a person should check' },
+    NOT_STARTED: { label: TERMS.notMigrated, tone: 'bad', icon: 'empty', color: '#d6453d', hint: 'Nothing in A does this yet' },
+    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'ban', color: '#bdb8ae', hint: 'Left out or changed on purpose' },
+    IDENTIFIED: { label: 'Not compared yet', tone: 'neu', icon: 'dash', color: '#e6e3dc', hint: 'Found in B, not compared with A yet' },
   },
   /** an analysis, a scan or a test run */
   run: {
@@ -70,6 +76,13 @@ export const STATES = {
     FAILED: { label: 'Failed', tone: 'bad', icon: 'cross' },
     SKIPPED: { label: 'Skipped', tone: 'neu', icon: 'dash' },
   },
+  /** how much of one layer of a feature (API, data, tests…) A has */
+  coverage: {
+    FULL: { label: 'Covered', tone: 'ok', icon: 'check' },
+    PARTIAL: { label: 'Partly covered', tone: 'wa', icon: 'half' },
+    NONE: { label: 'Not in A yet', tone: 'bad', icon: 'empty' },
+    NOT_APPLICABLE: { label: 'Not applicable', tone: 'neu', icon: 'dash' },
+  },
   /** a readiness criterion */
   criterion: {
     MET: { label: 'Met', tone: 'ok', icon: 'check' },
@@ -84,16 +97,16 @@ export const STATES = {
   },
   /** can one feature move to the target (derived by the server; the colour is the one of its bar on the exit plan) */
   featureVerdict: {
-    READY: { label: 'Can move', tone: 'ok', icon: 'check', color: '#15803d', hint: 'The target does the same, a person approved the requirement and nothing is open' },
-    NEEDS_WORK: { label: 'Needs assessment', tone: 'wa', icon: 'wait', color: '#e0a526', hint: 'Something is missing, or it waits for an answer' },
-    BLOCKED: { label: 'Blocked', tone: 'bad', icon: 'alert', color: '#d1453b', hint: 'A person recorded that the work cannot go on' },
-    UNKNOWN: { label: 'Not known', tone: 'wa', icon: 'search', color: '#c9c9d1', hint: 'Too little is known to say. This is an answer, not an error' },
-    OUT_OF_SCOPE: { label: 'Out of scope', tone: 'neu', icon: 'dash', color: '#a1a1aa', hint: 'Left out on purpose, with a reason' },
+    READY: { label: 'Can move', tone: 'ok', icon: 'check', color: '#1f9d55', hint: 'The target does the same, a person approved the requirement and nothing is open' },
+    NEEDS_WORK: { label: 'Needs assessment', tone: 'wa', icon: 'wait', color: '#e0a100', hint: 'Something is missing, or it waits for an answer' },
+    BLOCKED: { label: 'Blocked', tone: 'bad', icon: 'alert', color: '#d6453d', hint: 'A person recorded that the work cannot go on' },
+    UNKNOWN: { label: 'Not known', tone: 'neu', icon: 'search', color: '#e6e3dc', hint: 'Too little is known to say. This is an answer, not an error' },
+    OUT_OF_SCOPE: { label: 'Out of scope', tone: 'neu', icon: 'ban', color: '#bdb8ae', hint: 'Left out on purpose, with a reason' },
   },
   /** does a feature stop the source application from being switched off */
   sunsetBlocker: {
-    YES: { label: 'Stops the switch-off', tone: 'bad', icon: 'alert', hint: 'The source application cannot be switched off until this is done' },
-    NO: { label: 'Does not stop it', tone: 'ok', icon: 'check', hint: 'The source application can be switched off without it' },
+    YES: { label: 'Blocks switch-off', tone: 'bad', icon: 'alert', hint: 'The source application cannot be switched off until this is done' },
+    NO: { label: 'Does not block it', tone: 'ok', icon: 'check', hint: 'The source application can be switched off without it' },
     UNKNOWN: { label: 'Not answered', tone: 'wa', icon: 'wait', hint: 'Nobody has said yet; until then it counts as a threat to the deadline' },
   },
   /** how sure we are who owns a feature */
@@ -150,7 +163,7 @@ export const STATES = {
     CONFLICTING: { label: 'Conflicting', tone: 'bad', icon: 'alert', hint: 'Rejected, sent back because its targets changed, or the code shows heavy differences.' },
   },
   review: {
-    PENDING: { label: 'Awaiting decision', tone: 'wa', icon: 'wait' },
+    PENDING: { label: 'To confirm', tone: 'wa', icon: 'wait' },
     ACCEPTED: { label: 'Accepted', tone: 'ok', icon: 'check' },
     REJECTED: { label: 'Rejected', tone: 'bad', icon: 'cross' },
     DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
@@ -222,9 +235,9 @@ export const STATES = {
   queue: {
     changed: { label: 'Changed since accepted', tone: 'wa', icon: 'alert' },
     gone: { label: 'No longer matching', tone: 'wa', icon: 'alert' },
-    mapping: { label: 'Mapping to review', tone: 'wa', icon: 'wait' },
-    approve: { label: 'Requirement to approve', tone: 'neu', icon: 'dash' },
-    accept: { label: 'Assessment to accept', tone: 'neu', icon: 'dash' },
+    mapping: { label: 'Pair to check', tone: 'wa', icon: 'wait' },
+    approve: { label: 'Finding to confirm', tone: 'neu', icon: 'dash' },
+    accept: { label: 'Assessment to confirm', tone: 'neu', icon: 'dash' },
     blocked: { label: 'Blocked', tone: 'bad', icon: 'alert' },
     question: { label: 'Open question', tone: 'wa', icon: 'wait' },
   },
@@ -266,7 +279,7 @@ export const STATUS_HINT: Record<string, string> = Object.fromEntries(
 
 // Order used for stacked bars and legends: from done to not done.
 export const STATUS_ORDER = [
-  'FUNCTIONALLY_VERIFIED', 'IMPLEMENTED', 'DIFFERENT_BY_DESIGN', 'PARTIALLY_MIGRATED', 'REQUIRES_REVIEW', 'NOT_STARTED', 'IDENTIFIED',
+  'FUNCTIONALLY_VERIFIED', 'IMPLEMENTED', 'PARTIALLY_MIGRATED', 'REQUIRES_REVIEW', 'NOT_STARTED', 'DIFFERENT_BY_DESIGN', 'IDENTIFIED',
 ];
 
 export const DIMENSIONS = ['API', 'BACKEND', 'FRONTEND', 'DATA', 'INTEGRATION', 'SECURITY', 'TESTING'] as const;
@@ -284,8 +297,8 @@ export const DIMENSION_LABEL: Record<string, string> = {
 };
 
 export const COVERAGE_LABEL: Record<string, string> = {
-  FULL: 'Full coverage',
-  PARTIAL: 'Partial coverage',
+  FULL: 'Covered',
+  PARTIAL: 'Partly covered',
   NONE: 'Missing in A',
   NOT_APPLICABLE: 'Not applicable',
 };
@@ -301,10 +314,20 @@ export const RELATION_LABEL: Record<string, string> = {
 export const REVIEW_LABEL = labelsOf('review');
 
 export const DECISION_LABEL: Record<string, string> = {
-  ACCEPT_MAPPING: 'Accept mapping',
-  REJECT_MAPPING: 'Reject mapping',
+  ACCEPT_MAPPING: 'Accept',
+  REJECT_MAPPING: 'Reject',
   DIFFERENT_BY_DESIGN: TERMS.markIntentional,
   NEEDS_REVIEW: 'Needs analysis',
+};
+
+/** What each decision on a pair does, in a few words: shown next to the buttons, so nobody decides blind. */
+export const DECISION_EFFECT: Record<string, string> = {
+  ACCEPT_MAPPING: 'the pair is right. Its open gaps go to the backlog, to be fixed in A.',
+  DIFFERENT_BY_DESIGN: 'A differs on purpose. Nothing to fix; the reason is recorded.',
+  REJECT_MAPPING: 'the pair is wrong. The feature then counts as missing in A.',
+  NEEDS_REVIEW: 'not sure yet. The pair is analysed again.',
+  APPROVE_REQUIREMENT: 'what the tool found is right. It counts for readiness.',
+  ACCEPT_ASSESSMENT: 'A does what B does. The feature can count as done.',
 };
 
 export const TRANSFORMATION_LABEL: Record<string, string> = {

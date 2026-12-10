@@ -78,7 +78,7 @@ export function NewProjectPage() {
       const p = await api.createProject({ name, description: description || undefined });
       const b = await api.createApplication(p.id, { name: bName, role: 'SOURCE' });
       if (fromTable) {
-        nav(`/p/${p.id}/exit-plan`);
+        nav(`/p/${p.id}/readiness/exit-plan`);
         return;
       }
       const a = await api.createApplication(p.id, { name: aName, role: 'TARGET' });

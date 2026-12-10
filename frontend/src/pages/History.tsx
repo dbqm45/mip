@@ -53,7 +53,7 @@ export function HistoryPage() {
       )}
 
       <Banner tone="neu" icon="timeline"
-              actions={<Link className="btn ghost small banner-end" to={`/p/${projectId}/timeline?kind=decision`}>Open Timeline: Decisions &rsaquo;</Link>}>
+              actions={<Link className="btn ghost small banner-end" to={`/p/${projectId}/history?kind=decision`}>Open Timeline: Decisions &rsaquo;</Link>}>
         <span>Reviewer decisions are on the Timeline.</span>
       </Banner>
 

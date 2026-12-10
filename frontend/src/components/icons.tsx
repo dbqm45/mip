@@ -16,6 +16,11 @@ const PATHS: Record<string, string[]> = {
   forward: ['m9 6 6 6-6 6'],
   chevronDown: ['m7 10 5 5 5-5'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
+  // the five migration states: covered (check), partial (half), differs (neq), missing (empty), by design (ban)
+  half: ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16', '*M12 4a8 8 0 0 1 0 16z'],
+  neq: ['M6 9h12M6 15h12M15 5l-6 14'],
+  empty: ['~M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16'],
+  ban: ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16', 'M6.5 6.5l11 11'],
   checkDouble: ['M2 12.5l4.5 4.5L16 7.5', 'M10.5 16.5l1 .5L22 7.5'],
   dash: ['M6 12h12'],
   progress: ['M12 3a9 9 0 1 1 -9 9'],
@@ -46,20 +51,22 @@ export function Icon({ name, size = 18, stroke = 1.8, label, className }: {
     <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth={stroke}
          strokeLinecap="round" strokeLinejoin="round" className={className}
          {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
-      {PATHS[name].map((d, i) => <path key={i} d={d} />)}
+      {PATHS[name].map((d, i) => d[0] === '*'
+        ? <path key={i} d={d.slice(1)} fill="currentColor" stroke="none" /> // a filled shape
+        : d[0] === '~' ? <path key={i} d={d.slice(1)} strokeDasharray="3 3.3" /> // a dashed outline
+          : <path key={i} d={d} />)}
     </svg>
   );
 }
 
-/** MIP mark: B on a gray tile flowing into A on black (target = destination). */
-export function MipMark({ size = 38 }: { size?: number }) {
+/** MIP mark: B, a dotted line, A (the source flows into the target). */
+export function MipMark({ size = 34 }: { size?: number }) {
   return (
-    <span className="mip-mark" style={{ width: size, height: size }} aria-hidden>
-      <svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24" fill="none">
-        <rect x="2" y="6" width="8" height="12" rx="2.5" fill="#e4e1db" />
-        <path d="M10 12h5" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
-        <path d="m13 9.5 2.5 2.5-2.5 2.5" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        <rect x="15.5" y="6" width="6.5" height="12" rx="2.5" fill="#111114" />
+    <span className="mip-mark" aria-hidden>
+      <svg width={size} height={size * 22 / 34} viewBox="0 0 34 22" fill="none">
+        <circle cx="6" cy="11" r="6" fill="currentColor" />
+        <path d="M12 11h10" stroke="currentColor" strokeWidth="2" strokeDasharray="2 3" strokeLinecap="round" />
+        <circle cx="28" cy="11" r="5" stroke="currentColor" strokeWidth="2" />
       </svg>
     </span>
   );

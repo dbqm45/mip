@@ -95,7 +95,7 @@ function GapDrawer({ id, onClose, onChanged }: { id: string | null; onClose: () 
         <div className="stack">
           <div className="row-wrap">
             <Pill kind="status" value={g.feature.status} />
-            <Link className="link" to={`../mapping?open=${g.mapping_id}`}>Mapping: {g.feature.name}</Link>
+            <Link className="link" to={`../features/layers?open=${g.mapping_id}`}>Mapping: {g.feature.name}</Link>
           </div>
           <p>{g.description}</p>
           <div className="two-sides">

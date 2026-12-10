@@ -2,9 +2,11 @@ import { FormEvent, Fragment, ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, FeatureDetail, Repository, VerificationRun } from '../api';
 import { useAsync, useUrlFilters } from '../hooks';
-import { Confidence, DataList, DescriptionPart, Drawer, DrawerSection, Empty, ErrorNote, EvidenceList, FilterBar, IconTile, Loading, PageHeader, Pager, Pill, RowMain, SearchField, Select, SideMark, Tag } from '../components/ui';
+import { Confidence, DataList, DescriptionPart, Drawer, DrawerSection, Empty, ErrorNote, EvidenceList, FilterBar, IconTile, Loading, PageHeader, Pager, Pill, RowMain, SearchField, Segmented, Select, SideMark, Tag } from '../components/ui';
+import { Icon } from '../components/icons';
 import { fmtDate, shortSha, stateOf, STATUS_LABEL, TERMS } from '../labels';
 import { pageTitle, useProject } from './ProjectLayout';
+import { FeaturePanel } from '../components/FeaturePanel';
 
 const LIMIT = 100;
 
@@ -38,18 +40,13 @@ export function FeaturesPage() {
     <div className="page">
       <PageHeader
         title={pageTitle('features')}
-        subtitle="Business features detected in code, with evidence: repository, file, symbol and commit."
-        actions={<button className="btn ghost" onClick={() => setAdding(true)} disabled={!app}>Add manually</button>}
+        subtitle="Every feature the tool found in the code of B and of A, by area."
+        actions={<button className="btn" onClick={() => setAdding(true)} disabled={!app}><Icon name="plus" size={16} />Add a feature by hand</button>}
       />
 
-      <div className="segmented" role="tablist">
-        {(['B', 'A'] as const).map((s) => (
-          <button key={s} role="tab" aria-selected={side === s} className={side === s ? 'on' : ''}
-                  onClick={() => set('side', s)}>
-            <SideMark side={s} /> {s === 'B' ? source?.name ?? 'Application B' : target?.name ?? 'Application A'}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Application" value={side} onChange={(v) => set('side', v)} options={(['B', 'A'] as const).map((x) => ({
+        value: x, label: <><SideMark side={x} /> Found in {x}</>,
+      }))} />
 
       <FilterBar
         search={<SearchField value={q} onChange={(v) => set('q', v)} placeholder="Search by name, key or endpoint" />}
@@ -93,10 +90,19 @@ export function FeaturesPage() {
         />
       )}
 
-      <FeatureDrawer id={open} onClose={() => set('open', null)} />
+      {side === 'B'
+        ? <FeatureOfB id={open} onClose={() => set('open', null)} onChanged={list.reload} />
+        : <FeatureDrawer id={open} onClose={() => set('open', null)} />}
       {app && <AddFeatureDrawer open={adding} appId={app.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} />}
     </div>
   );
+}
+
+/** A feature of B opens the feature panel of its pair; one without a pair (added by hand, not analysed yet) its own card. */
+function FeatureOfB({ id, onClose, onChanged }: { id: string | null; onClose: () => void; onChanged: () => void }) {
+  const f = useAsync(() => (id ? api.feature(id) : Promise.resolve(undefined)), [id]);
+  if (id && f.data?.id === id && !f.data.mapping_id) return <FeatureDrawer id={id} onClose={onClose} />;
+  return <FeaturePanel mappingId={id && f.data?.id === id ? f.data.mapping_id : null} onClose={onClose} onChanged={onChanged} />;
 }
 
 function FeatureDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
@@ -124,7 +130,7 @@ function FeatureDrawer({ id, onClose }: { id: string | null; onClose: () => void
             <Pill kind="status" value={f.status} />
             <span className="mono small">{f.key}</span>
             <Confidence value={f.confidence} />
-            {f.mapping_id && <Link className="link" to={`../mapping?open=${f.mapping_id}`}>Open mapping</Link>}
+            {f.mapping_id && <Link className="link" to={`../features/layers?open=${f.mapping_id}`}>Open mapping</Link>}
           </div>
           {f.description && (
             <ul className="desc-lines">
@@ -133,7 +139,7 @@ function FeatureDrawer({ id, onClose }: { id: string | null; onClose: () => void
           )}
           {f.mapped_from.length > 0 && (
             <p className="small">Equivalent of B feature:{' '}
-              {f.mapped_from.map((m) => <Link key={m.mapping_id} className="link" to={`../mapping?open=${m.mapping_id}`}>{m.name}</Link>)
+              {f.mapped_from.map((m) => <Link key={m.mapping_id} className="link" to={`../features/layers?open=${m.mapping_id}`}>{m.name}</Link>)
                 .reduce<ReactNode[]>((a, x, i) => (i ? [...a, ', ', x] : [x]), [])}
             </p>
           )}
@@ -185,9 +191,9 @@ export function VerificationBox({ featureId, repos, runs, onRun }: {
     setBusy(false);
   };
   return (
-    <DrawerSection title="Test verification" icon="verification">
-      <p className="small muted">Runs a test command in the repository of application A. A passing result on the analyzed snapshot
-        is the only way to reach the "Verified" status.</p>
+    <DrawerSection title="Test" icon="verification">
+      <p className="small muted">Runs a test command in a repository of A. Only a passing test on the analysed commit makes a
+        feature {STATUS_LABEL.FUNCTIONALLY_VERIFIED}.</p>
       <form className="verify-form" onSubmit={submit}>
         <select aria-label="Repository A" value={repo} onChange={(e) => setRepo(e.target.value)}>
           <option value="">Repository A: choose automatically</option>
@@ -263,10 +269,10 @@ function AddFeatureDrawer({ open, appId, onClose, onDone }: { open: boolean; app
     } catch (err) { setError((err as Error).message); }
   };
   return (
-    <Drawer open={open} onClose={onClose} title="Add feature manually">
+    <Drawer open={open} onClose={onClose} title="Add a feature by hand">
       <form className="stack" onSubmit={submit}>
-        <p className="small muted">Use this when the analysis did not detect a feature the team knows about. A manual feature is not
-          removed by subsequent analyses.</p>
+        <p className="small muted">For a feature the team knows about that the analysis did not find. A feature added by hand stays
+          when the next analysis runs.</p>
         <label className="field"><span>Key</span><input required value={key} onChange={(e) => setKey(e.target.value)} placeholder="customer.merge" /></label>
         <label className="field"><span>Name</span><input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer — duplicate merging" /></label>
         <label className="field"><span>{TERMS.area}</span><input value={cap} onChange={(e) => setCap(e.target.value)} placeholder="Customer Management" /></label>

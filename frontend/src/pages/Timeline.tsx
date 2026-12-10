@@ -27,7 +27,7 @@ function entryOf(e: TimelineEvent, i: number, projectId: string): TimelineEntry 
   return {
     id: i, at: e.at, tone: k.tone, icon: k.icon, title: e.title, subtitle, detail: e.detail,
     extra: e.kind === 'change' && e.analysis_id
-      ? <p className="small muted">Taken into account by <Link to={`/p/${projectId}/history`}>an analysis</Link>.</p>
+      ? <p className="small muted">Taken into account by <Link to={`/p/${projectId}/history/runs`}>an analysis</Link>.</p>
       : undefined,
   };
 }
@@ -45,7 +45,7 @@ export function TimelinePage() {
   return (
     <div className="page">
       <PageHeader
-        title={pageTitle('timeline')}
+        title={pageTitle('history')}
         subtitle="What happened to this migration: analyses, decisions, readiness statements and pushes to the repositories."
       />
       {events.length > 0 && (
