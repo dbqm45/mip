@@ -666,6 +666,17 @@ export function StateDot({ kind, value }: { kind: StateKind; value: string }) {
   return <span className={`dot tone-${s.tone}${s.outline ? ' is-outline' : ''}`} style={{ '--c': s.color } as CSSProperties} aria-hidden />;
 }
 
+/** How many of each state, as a dot, the count and the word, in `order`; states with none are left out. */
+export function CountKey({ kind, dist, order }: { kind: StateKind; dist: Record<string, number>; order: readonly string[] }) {
+  return (
+    <span className="state-key">
+      {order.filter((s) => dist[s]).map((s) => (
+        <span key={s}><StateDot kind={kind} value={s} /><span><strong>{dist[s]}</strong> {stateOf(kind, s).label}</span></span>
+      ))}
+    </span>
+  );
+}
+
 /**
  * How many of each state, as dots with a count (`dist`), or what each state means (`meanings`), in the order of
  * `STATUS_ORDER`. Covered is one entry: tested and not tested together, with how many were tested.

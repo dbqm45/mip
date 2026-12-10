@@ -3,14 +3,14 @@ import { Link } from 'react-router-dom';
 import { api, ExitPlan, ExitPlanItem } from '../api';
 import { useAsync, useUrlFilters } from '../hooks';
 import {
-  AnalysisContext, Banner, DataList, Drawer, Empty, ErrorNote, ExportButton, FilterBar, Legend, Loading, PageHeader, Pill, RowMain, SearchField, Section,
-  Select, StatCard, StatGroup, StatusBar, Tag,
+  Banner, Drawer, Empty, ErrorNote, ExportButton, Loading, PageHeader, Pill, Segmented, StatCard, StatGroup, StateDot, StatusBar, Tag,
 } from '../components/ui';
+import { Icon } from '../components/icons';
 import { Capabilities } from '../components/Capabilities';
 import { InventoryImport } from '../components/InventoryImport';
 import { RequirementPanel } from '../components/RequirementPanel';
 import { FeaturePanel } from '../components/FeaturePanel';
-import { fmtDay, stateOf, STATES, TERMS, VERDICT_ORDER } from '../labels';
+import { fmtDay, plain, stateOf, TERMS, VERDICT_ORDER } from '../labels';
 import { pageTitle, useProject } from './ProjectLayout';
 
 /**
@@ -21,51 +21,31 @@ import { pageTitle, useProject } from './ProjectLayout';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-function sentence(plan: ExitPlan): string {
-  const { in_scope, verdicts: v, out_of_scope } = plan.counts;
-  if (!in_scope) return 'No feature is in scope yet.';
-  return `${v.READY} of ${plural(in_scope, 'feature')} can move, ${v.NEEDS_WORK} need assessment, ${v.BLOCKED} ${v.BLOCKED === 1 ? 'is' : 'are'} blocked `
-    + `and ${v.UNKNOWN} ${v.UNKNOWN === 1 ? 'is' : 'are'} not known yet.${out_of_scope ? ` ${out_of_scope} left out of scope.` : ''}`;
-}
-
-/** The distance to the date the switch-off is aimed at, and what threatens it. */
-function Deadline({ plan, projectId, onSaved }: { plan: ExitPlan; projectId: string; onSaved: () => void }) {
-  const [editing, setEditing] = useState(false);
+/** The date the switch-off is aimed at: set, changed or removed in a band under the header. */
+function DeadlineEditor({ plan, projectId, onDone }: { plan: ExitPlan; projectId: string; onDone: (saved: boolean) => void }) {
   const [value, setValue] = useState(plan.deadline ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   const save = async (deadline: string | null) => {
     setBusy(true);
-    try { await api.setExitDeadline(projectId, deadline); setEditing(false); setError(undefined); onSaved(); }
+    try { await api.setExitDeadline(projectId, deadline); onDone(true); }
     catch (e) { setError(e as Error); } finally { setBusy(false); }
   };
-  const left = plan.days_left;
-  const risk = plan.counts.at_risk;
-  const tone = left == null ? 'neu' : left < 0 ? 'bad' : risk > 0 ? 'wa' : 'ok';
-  const title = plan.deadline == null ? 'No deadline set'
-    : left! < 0 ? `${plural(-left!, 'day')} overdue` : left === 0 ? 'Due today' : `${plural(left!, 'day')} left`;
   return (
-    <Banner tone={tone} icon="flag" title={title}
-            actions={editing ? (
-              <span className="row-wrap">
-                <input type="date" aria-label="Date of the switch-off" value={value} onChange={(e) => setValue(e.target.value)} />
-                <button className="btn small primary" disabled={busy || !value} onClick={() => save(value)}>Save</button>
-                {plan.deadline && <button className="btn small ghost" disabled={busy} onClick={() => save(null)}>Remove</button>}
-                <button className="btn small ghost" onClick={() => { setEditing(false); setValue(plan.deadline ?? ''); }}>Cancel</button>
-              </span>
-            ) : (
-              <button className="btn small ghost banner-end" onClick={() => setEditing(true)}>{plan.deadline ? 'Change deadline' : 'Set deadline'}</button>
-            )}>
-      <span>
-        {plan.deadline ? `The switch-off is aimed at ${fmtDay(plan.deadline)}. ` : 'Say when the source application is to be switched off, to see how far it is. '}
-        {risk > 0 ? `${plural(risk, 'feature')} ${risk === 1 ? 'threatens' : 'threaten'} it: not ready, and not known to be harmless.` : 'Nothing threatens it.'}
-        <ErrorNote error={error} />
-      </span>
+    <Banner tone="neu" icon="flag" title="Switch-off date"
+            actions={<span className="row-wrap">
+              <input type="date" aria-label="Date of the switch-off" value={value} onChange={(e) => setValue(e.target.value)} />
+              <button className="btn small primary" disabled={busy || !value} onClick={() => save(value)}>Save</button>
+              {plan.deadline && <button className="btn small ghost" disabled={busy} onClick={() => save(null)}>Remove</button>}
+              <button className="btn small ghost" onClick={() => onDone(false)}>Cancel</button>
+            </span>}>
+      <span>Say when B is to be switched off, to see what threatens the date.<ErrorNote error={error} /></span>
     </Banner>
   );
 }
 
 const keyOf = (i: ExitPlanItem) => i.requirement_id;
+type Show = '' | 'risk' | 'OUT_OF_SCOPE' | (typeof VERDICT_ORDER)[number];
 
 export function ExitPlanPage() {
   const { projectId, dashboard, refresh } = useProject();
@@ -74,6 +54,8 @@ export function ExitPlanPage() {
   const plan = data.data;
   const [importing, setImporting] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [dating, setDating] = useState(false);
+  const [unfolded, setUnfolded] = useState<string | null>();
   const changed = () => { data.reload(); refresh(); };
   const [exportError, setExportError] = useState<Error>();
   const save = async (format: 'csv' | 'markdown') => {
@@ -83,36 +65,35 @@ export function ExitPlanPage() {
   // The plan is there as soon as there is anything to read: an analysed project, or a table that was imported.
   const hasPlan = !!plan && (!!plan.analysis || plan.counts.total > 0);
 
-  const q = get('q').toLowerCase(), verdict = get('verdict'), area = get('area'), risk = get('risk') === '1';
-  const items = (plan?.items ?? []).filter((i) =>
-    (verdict ? i.verdict === verdict : i.in_scope)
-    && (!area || (area === '-' ? i.capability == null : i.capability === area))
-    && (!risk || i.at_risk)
-    && (!q || `${i.feature} ${i.feature_key}`.toLowerCase().includes(q)));
+  const show = get('show') as Show;
+  const shows = (i: ExitPlanItem) => (show === 'OUT_OF_SCOPE' ? !i.in_scope : i.in_scope && (!show || (show === 'risk' ? i.at_risk : i.verdict === show)));
   const open = plan?.items.find((i) => keyOf(i) === get('open'));
   // a feature with a pair opens in the feature panel, on its exit plan; one without (imported, or with nothing in A) in a drawer
   const mappings = useAsync(() => api.allMappings(projectId), [projectId, plan?.analysis?.id]);
-  const mappingOf = useMemo(() => new Map((mappings.data?.items ?? []).flatMap((m) => (m.requirement ? [[m.requirement.id, m.id] as const] : []))), [mappings.data]);
-  const openMapping = open ? mappingOf.get(open.requirement_id) ?? null : null;
-  const areas = [...new Set((plan?.items ?? []).map((i) => i.capability))].sort((a, b) => (a ?? '~').localeCompare(b ?? '~'));
+  const byReq = useMemo(() => new Map((mappings.data?.items ?? []).flatMap((m) => (m.requirement ? [[m.requirement.id, m] as const] : []))), [mappings.data]);
+  const openMapping = open ? byReq.get(open.requirement_id)?.id ?? null : null;
   const c = plan?.counts;
+  const groups = (plan?.groups ?? []).filter((g) => plan!.items.some((i) => i.capability === g.name && shows(i)));
+  // one area open at a time: the first (most at risk) until somebody picks another
+  const openArea = unfolded === undefined ? groups[0]?.name ?? null : unfolded;
+  const left = plan?.days_left;
 
   return (
     <div className="page">
-      <PageHeader title={pageTitle('readiness')} subtitle={hasPlan ? sentence(plan!) : 'Which features can move to the target application, which need more, and who each one waits for.'}
-                  context={plan?.analysis && <AnalysisContext analysis={plan.analysis} />}
+      <PageHeader title={pageTitle('readiness')}
                   actions={<>
                     {hasPlan && <button className="btn" onClick={() => setManaging(true)}>Areas</button>}
+                    <button className="btn" onClick={() => setImporting(true)}><Icon name="download" size={16} />Import a table</button>
+                    {hasPlan && <button className="btn" onClick={() => setDating(true)}><Icon name="flag" size={16} />{plan!.deadline ? 'Change the deadline' : 'Set a deadline'}</button>}
                     {hasPlan && <ExportButton format="CSV" onClick={() => save('csv')} />}
                     {hasPlan && <ExportButton format="report" onClick={() => save('markdown')} />}
-                    <button className="btn" onClick={() => setImporting(true)}>Import a table</button>
                   </>} />
       <ErrorNote error={data.error ?? exportError} />
       {data.loading && !plan && <Loading />}
       {plan && !hasPlan && (
         <Empty icon="inbox" title="Nothing to read yet"
                action={<button className="btn primary" onClick={() => setImporting(true)}>Import a table</button>}>
-          <p>Import the table of views and processes your team keeps, or run an analysis on the <Link to={`/p/${projectId}/overview`}>Overview</Link> page.</p>
+          <p>Import the table of views and processes your team keeps, or run an analysis on the <Link to={`/p/${projectId}`}>Overview</Link>.</p>
         </Empty>
       )}
       <Capabilities open={managing} projectId={projectId} onClose={() => setManaging(false)} onChanged={changed} />
@@ -120,102 +101,111 @@ export function ExitPlanPage() {
 
       {hasPlan && c && (
         <>
-          <Deadline key={plan.deadline ?? 'none'} plan={plan} projectId={projectId} onSaved={data.reload} />
+          {dating && <DeadlineEditor plan={plan} projectId={projectId} onDone={(saved) => { setDating(false); if (saved) data.reload(); }} />}
 
-          <StatGroup label="Features in scope by what can be done with them" cols={6}>
-            {VERDICT_ORDER.map((v) => (
-              <StatCard key={v} to={`?verdict=${v}`} tone={stateOf('featureVerdict', v).tone} value={c.verdicts[v]}
-                        label={stateOf('featureVerdict', v).label} title={stateOf('featureVerdict', v).hint} />
-            ))}
-            <StatCard tone="bad" value={c.sunset_blocker.YES} label="Stop the switch-off" title={stateOf('sunsetBlocker', 'YES').hint}
-                      sub={c.sunset_blocker.UNKNOWN > 0 ? `${c.sunset_blocker.UNKNOWN} not answered yet` : undefined} />
-            <StatCard to="?risk=1" tone={c.at_risk ? 'wa' : 'ok'} value={c.at_risk} label="Threaten the deadline"
-                      title="Not ready, and not known to be harmless for the switch-off"
-                      sub={c.needs_owner > 0 ? `${c.needs_owner} without an owner` : undefined} />
+          <StatGroup label="Features in the plan by whether they can leave B" cols={5}>
+            <StatCard state={{ kind: 'featureVerdict', value: 'READY' }} value={c.verdicts.READY} label="Can leave B" sub="Ready to switch off" to="?show=READY" />
+            <StatCard state={{ kind: 'featureVerdict', value: 'NEEDS_WORK' }} value={c.verdicts.NEEDS_WORK} label="Needs work"
+                      sub={c.needs_owner > 0 ? `${c.needs_owner} have no owner yet` : 'Each has an owner'} to="?show=NEEDS_WORK" />
+            <StatCard state={{ kind: 'featureVerdict', value: 'BLOCKED' }} value={c.verdicts.BLOCKED} label="Blocked" sub="Waiting on something else" to="?show=BLOCKED" />
+            <StatCard state={{ kind: 'featureVerdict', value: 'UNKNOWN' }} value={c.verdicts.UNKNOWN} label="Not known" sub="Not assessed by a person" to="?show=UNKNOWN" />
+            <StatCard value={plan.deadline ? fmtDay(plan.deadline) : 'None'} label="Deadline"
+                      sub={plan.deadline == null ? 'No switch-off date is set'
+                        : `${left! < 0 ? `${plural(-left!, 'day')} overdue` : left === 0 ? 'Due today' : `${plural(left!, 'day')} left`}${c.at_risk ? ` · ${c.at_risk} threaten it` : ''}`} />
           </StatGroup>
 
-          <Section title="By area" count={plan.groups.length} hint="most at risk first"
-                   actions={<Legend label="What the colours mean" items={VERDICT_ORDER.map((v) => ({
-                     label: stateOf('featureVerdict', v).label, color: STATES.featureVerdict[v].color, value: c.verdicts[v], hint: stateOf('featureVerdict', v).hint,
-                   }))} />}>
-            <DataList
-              label="Areas and what can move in each"
-              columns={[{ width: 'minmax(0, 1fr)' }, { width: '280px' }, { width: '210px', end: true }]}
-              rows={plan.groups}
-              rowKey={(g) => g.name ?? '-'}
-              onOpen={(g) => set('area', g.name ?? '-')}
-              rowTitle={() => 'Show the features of this area'}
-              cells={(g) => [
-                <RowMain title={g.name ?? TERMS.noArea} meta={`${plural(g.in_scope, 'feature')} · ${g.ready_to_commit ? 'scope ready to commit' : `not ready to commit: ${g.commit_blockers.join(', ')}`}`} />,
-                <StatusBar dist={g.verdicts} kind="featureVerdict" order={VERDICT_ORDER} label="What can move in this area" />,
-                g.at_risk > 0 ? <Tag tone="wa">{g.at_risk} threaten the deadline</Tag> : <Tag tone="ok">On track</Tag>,
-              ]}
-            />
-          </Section>
+          <section className="decide-group" aria-labelledby="by-area">
+            <div className="decide-group-head">
+              <h2 id="by-area">By area</h2>
+              <span>most at risk first, one area open at a time</span>
+              <span className="toolbar-end">
+                <Segmented label="Show" value={show} onChange={(v) => { set('show', v || null); setUnfolded(undefined); }}
+                           options={[{ value: '' as Show, label: 'All', count: c.in_scope },
+                                     ...VERDICT_ORDER.filter((v) => c.verdicts[v]).map((v) => ({ value: v as Show, label: stateOf('featureVerdict', v).label, count: c.verdicts[v] })),
+                                     ...(plan.deadline && c.at_risk ? [{ value: 'risk' as Show, label: 'Threaten the date', count: c.at_risk }] : []),
+                                     ...(c.out_of_scope ? [{ value: 'OUT_OF_SCOPE' as Show, label: 'Out of scope', count: c.out_of_scope }] : [])]} />
+              </span>
+            </div>
+            {groups.length === 0 && <Empty icon="search" title="No feature here"><p>Pick another tab above.</p></Empty>}
+            {groups.map((g) => {
+              const isOpen = openArea === g.name;
+              const rows = plan.items.filter((i) => i.capability === g.name && shows(i));
+              const v = g.verdicts;
+              return (
+                <article key={g.name ?? '-'} className="panel exit-area">
+                  <div className="exit-area-head">
+                    <button type="button" className="fold" aria-expanded={isOpen} onClick={() => setUnfolded(isOpen ? null : g.name)}>
+                      <Icon name={isOpen ? 'chevronDown' : 'forward'} size={16} />{g.name ?? TERMS.noArea}
+                      <span className="small muted">{plural(g.in_scope, 'feature')}</span>
+                    </button>
+                    <span className="exit-area-sum">
+                      <span className="exit-area-bar"><StatusBar dist={v} kind="featureVerdict" order={VERDICT_ORDER} label="Whether the features of this area can leave B" /></span>
+                      <span className="small muted">{VERDICT_ORDER.filter((x) => v[x]).map((x) => `${stateOf('featureVerdict', x).label} ${v[x]}`).join(' · ')}</span>
+                      {g.ready_to_commit ? <Tag tone="ok">Ready to commit</Tag> : <Tag>Not ready to commit</Tag>}
+                    </span>
+                  </div>
+                  {g.commit_blockers.length > 0 && <p className="small muted exit-area-why">Holds it back: {g.commit_blockers.join(' · ')}</p>}
+                  {isOpen && (
+                    <table className="table">
+                      <thead><tr><th>Feature in B</th><th>Can it leave B?</th><th>Why</th><th>Owner</th><th>Blocks switch-off</th></tr></thead>
+                      <tbody>
+                        {rows.map((i) => {
+                          const m = byReq.get(i.requirement_id);
+                          return (
+                            <tr key={keyOf(i)} className={get('open') === keyOf(i) ? 'is-selected' : undefined}>
+                              <td>
+                                <button type="button" className="link-cell" onClick={() => set('open', keyOf(i))} aria-haspopup="dialog">
+                                  {m && <StateDot kind="status" value={m.source_feature.status} />}<strong>{i.feature}</strong>
+                                </button>
+                              </td>
+                              <td><Pill kind="featureVerdict" value={i.verdict} /></td>
+                              <td className="small">{plain(i.verdict_reason)}</td>
+                              <td>{i.owner_team ? <span title={stateOf('ownerCertainty', i.owner_certainty).label}>{i.owner_team}{i.owner_certainty === 'PROBABLE' ? ' ?' : ''}</span> : <span className="muted">No owner</span>}</td>
+                              <td className="muted">{i.in_scope ? stateOf('sunsetBlocker', i.sunset_blocker).label : '—'}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </article>
+              );
+            })}
+          </section>
 
-          <Section title="Waiting for" count={plan.waiting.length} hint="who holds features back">
-            <DataList
-              label="Features that wait for an answer, by who is asked"
-              columns={[{ width: 'minmax(0, 1fr)' }, { width: '170px', end: true }]}
-              groups={plan.waiting.map((w) => ({
-                key: w.who, title: w.who,
-                meta: <span className="count">{plural(w.count, 'feature')}{w.at_risk ? `, ${w.at_risk} at risk` : ''}</span>, rows: w.items,
-              }))}
-              rowKey={(i) => i.requirement_id}
-              onOpen={(i) => set('open', i.requirement_id)}
-              cells={(i) => [<RowMain title={i.feature} meta={i.reason} />, <Pill kind="featureVerdict" value={i.verdict} />]}
-              empty={<Empty icon="check" title="Nobody holds anything back"><p>No feature waits for an answer from a person or a team.</p></Empty>}
-            />
-          </Section>
-
-          <Section title="Features" count={items.length} hint={verdict === 'OUT_OF_SCOPE' ? 'left out of scope' : 'in scope'}>
-            <FilterBar
-              label="Filter the features"
-              search={<SearchField value={get('q')} onChange={(v) => set('q', v || null)} placeholder="Search features" />}
-              toggles={(
-                <label className="check toggle">
-                  <input type="checkbox" checked={risk} onChange={(e) => set('risk', e.target.checked ? '1' : null)} /> Only what threatens the deadline
-                </label>
-              )}
-              status={<Select label="Verdict" value={verdict} onChange={(v) => set('verdict', v || null)}
-                              options={[['', 'In scope'], ...[...VERDICT_ORDER, 'OUT_OF_SCOPE' as const].map((v) => [v, stateOf('featureVerdict', v).label] as [string, string])]} />}
-              area={<Select label={TERMS.area} value={area} onChange={(v) => set('area', v || null)}
-                             options={[['', 'All'], ...areas.map((a) => [a ?? '-', a ?? TERMS.noArea] as [string, string])]} />}
-              count={plural(items.length, 'feature')}
-            />
-            <DataList
-              wide
-              label="Features and what can be done with them"
-              columns={[{ label: 'Feature', width: 'minmax(0, 1fr)' }, { label: 'Can it move?', width: '170px' }, { label: 'Switch-off', width: '190px' },
-                { label: 'Owner', width: '170px', end: true }]}
-              rows={items}
-              rowKey={keyOf}
-              selected={get('open') || null}
-              onOpen={(i) => set('open', i.requirement_id)}
-              cells={(i) => [
-                <RowMain title={i.feature} meta={i.verdict_reason} />,
-                <Pill kind="featureVerdict" value={i.verdict} />,
-                i.in_scope ? <Pill kind="sunsetBlocker" value={i.sunset_blocker} /> : null,
-                i.owner_team ? <span title={stateOf('ownerCertainty', i.owner_certainty).label}>{i.owner_team}{i.owner_certainty === 'PROBABLE' ? ' ?' : ''}</span> : <span className="muted">—</span>,
-              ]}
-              empty={<Empty icon="search" title="No feature matches"><p>Change the filters above.</p></Empty>}
-            />
-          </Section>
+          {plan.waiting.length > 0 && (
+            <section className="decide-group" aria-labelledby="waiting">
+              <div className="decide-group-head"><h2 id="waiting">Waiting for</h2><span>who holds features back</span></div>
+              <div className="panel table-panel">
+                <table className="table">
+                  <thead><tr><th>Who</th><th>Features that wait for them</th><th className="actions">At risk</th></tr></thead>
+                  <tbody>
+                    {plan.waiting.map((w) => (
+                      <tr key={w.who}>
+                        <td><strong>{w.who}</strong></td>
+                        <td>
+                          <span className="chips">
+                            {w.items.map((i) => (
+                              <button key={i.requirement_id} type="button" className="chip" onClick={() => set('open', i.requirement_id)}>{i.feature}</button>
+                            ))}
+                          </span>
+                        </td>
+                        <td className="actions">{w.at_risk || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <FeaturePanel mappingId={openMapping} tab="exit" onClose={() => set('open', null)} onChanged={changed} />
-          <Drawer open={!!open && !openMapping} onClose={() => set('open', null)} title={open?.feature ?? ''}
+          <Drawer open={!!open && !openMapping} onClose={() => set('open', null)} wide title={open?.feature ?? ''}
                   subtitle={open && <>
                     <Pill kind="featureVerdict" value={open.verdict} />
                     <Tag>{open.capability ?? TERMS.noArea}</Tag>
                   </>}>
-            {open && (
-              <div className="stack">
-                <div className="row-wrap">
-                  <Link className="btn ghost small" to={`/p/${projectId}/features?q=${encodeURIComponent(open.feature_key)}`}>Compare ›</Link>
-                </div>
-                <RequirementPanel key={open.requirement_id} requirementId={open.requirement_id} onChanged={changed} />
-              </div>
-            )}
+            {open && <RequirementPanel key={open.requirement_id} requirementId={open.requirement_id} inline onChanged={changed} />}
           </Drawer>
         </>
       )}

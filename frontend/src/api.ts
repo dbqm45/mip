@@ -533,6 +533,8 @@ export const api = {
   updateGap: (id: string, status: string) => req<GapDetail>('PATCH', `/gaps/${id}`, { status }),
   recommendations: (pid: string, p: Record<string, string | number | undefined>) =>
     req<Page<RecommendationCtx>>('GET', `/projects/${pid}/recommendations${qs(p)}`),
+  /** Every task of the backlog, fetched page by page. */
+  allRecommendations: (pid: string) => fetchAll((page) => api.recommendations(pid, { page, limit: PAGE_SIZE })),
   updateRecommendation: (id: string, b: Partial<{ status: string; assignee: string; ticket: string; priority: string }>) =>
     req<Recommendation>('PATCH', `/recommendations/${id}`, b),
 

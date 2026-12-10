@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, InventoryField, InventoryRequest, InventoryResult } from '../api';
 import { useExpertRole } from '../hooks';
 import { TERMS } from '../labels';
-import { Banner, DataList, Drawer, DrawerSection, ErrorNote, Pill, RowMain, Tag } from './ui';
+import { Banner, DataList, Drawer, DrawerSection, ErrorNote, Pill, RowMain, Segmented } from './ui';
 
 /**
  * Import of an inventory table: the list of views and processes a team keeps in a table, pasted or loaded from a file.
@@ -23,6 +23,7 @@ export function InventoryImport({ open, onClose, projectId, onImported }: {
   const [table, setTable] = useState('');
   const [carry, setCarry] = useState(true);
   const [kind, setKind] = useState<'VIEW' | 'PROCESS' | 'OTHER'>('OTHER');
+  const [source, setSource] = useState<'paste' | 'file'>('paste');
   const [mapping, setMapping] = useState<Partial<Record<InventoryField, string>>>({});
   const [leaveOut, setLeaveOut] = useState<string[]>([]);
   const [reason, setReason] = useState('');
@@ -47,7 +48,7 @@ export function InventoryImport({ open, onClose, projectId, onImported }: {
     onImported();
   });
   const reset = () => {
-    setTable(''); setMapping({}); setLeaveOut([]); setReason(''); setRead(undefined); setDone(undefined); setError(undefined);
+    setTable(''); setSource('paste'); setMapping({}); setLeaveOut([]); setReason(''); setRead(undefined); setDone(undefined); setError(undefined);
   };
   const close = () => { reset(); onClose(); };
   const load = async (file?: File) => { if (file) { setTable(await file.text()); setRead(undefined); setDone(undefined); } };
@@ -61,16 +62,17 @@ export function InventoryImport({ open, onClose, projectId, onImported }: {
   const canImport = !!read && !busy && expert.allowed && (!leaveOut.length || !!reason.trim());
 
   return (
-    <Drawer open={open} onClose={close} title="Import a table" wide
-            subtitle={<Tag>Views and processes listed in a table</Tag>}
+    <Drawer open={open} onClose={close} title="Import a table"
+            subtitle={<span className="small muted">Views and processes the business already lists in a table. Nothing is written until you import it.</span>}
             footer={done ? <button className="btn primary" onClick={close}>Close</button> : (
               <>
-                <button className="btn" disabled={busy || !table.trim()} onClick={() => readTable()}>{read ? 'Read it again' : 'Read the table'}</button>
                 {read && (
                   <button className="btn primary" disabled={!canImport} title={expert.allowed ? undefined : expert.why} onClick={importTable}>
                     Import {plural(read.rows, 'row')}
                   </button>
                 )}
+                <button className={read ? 'btn' : 'btn primary'} disabled={busy || !table.trim()} onClick={() => readTable()}>{read ? 'Read it again' : 'Read the table'}</button>
+                <button className="btn ghost" onClick={close}>Cancel</button>
               </>
             )}>
       <div className="stack">
@@ -87,30 +89,30 @@ export function InventoryImport({ open, onClose, projectId, onImported }: {
         )}
         {!done && (
           <>
-            <DrawerSection title="The table" icon="file">
-              <p className="small muted">
-                Paste it from a spreadsheet, a wiki page or a design board (the first row holds the column names), or load a file.
-                Nothing is written until you import it.
-              </p>
-              <label className="field"><span>Table</span>
-                <textarea rows={7} value={table} onChange={(e) => { setTable(e.target.value); setRead(undefined); }} spellCheck={false} />
+            <Segmented label="Where the table comes from" value={source} onChange={setSource}
+                       options={[{ value: 'paste', label: 'Paste a table' }, { value: 'file', label: 'Load a file' }]} />
+            {source === 'paste' ? (
+              <label className="field"><span className="field-label">Table</span>
+                <textarea className="mono" rows={14} value={table} placeholder={'Group\tName\tKind'} spellCheck={false}
+                          onChange={(e) => { setTable(e.target.value); setRead(undefined); }} />
+                <span className="small muted">Paste it from a spreadsheet, a wiki page or a design board. The first row holds the column names.</span>
               </label>
-              <div className="row-wrap">
-                <label className="field"><span>Or load a file</span>
-                  <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => void load(e.target.files?.[0])} />
-                </label>
-                <label className="check"><input type="checkbox" checked={carry} onChange={(e) => { setCarry(e.target.checked); setRead(undefined); }} /> A blank group takes the group of the row above</label>
-                <label className="field inline"><span>A row without a kind is a</span>
-                  <select value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setRead(undefined); }}>
-                    <option value="OTHER">feature</option><option value="VIEW">view</option><option value="PROCESS">process</option>
-                  </select>
-                </label>
-              </div>
-            </DrawerSection>
+            ) : (
+              <label className="field"><span className="field-label">File</span>
+                <input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" onChange={(e) => void load(e.target.files?.[0])} />
+                <span className="small muted">A CSV or a tab-separated text file. The first row holds the column names.{table && ` Loaded: ${plural(table.trim().split('\n').length, 'line')}.`}</span>
+              </label>
+            )}
+            <label className="check"><input type="checkbox" checked={carry} onChange={(e) => { setCarry(e.target.checked); setRead(undefined); }} /> A blank group takes the group of the row above</label>
+            <label className="field"><span className="field-label">A row without a kind is a</span>
+              <select value={kind} onChange={(e) => { setKind(e.target.value as typeof kind); setRead(undefined); }}>
+                <option value="OTHER">Feature</option><option value="VIEW">View</option><option value="PROCESS">Process</option>
+              </select>
+            </label>
 
             {read && (
               <>
-                <DrawerSection title="What it read" icon="search">
+                <DrawerSection title="What it read" bare>
                   <p>
                     <strong>{plural(read.rows, 'row')}</strong> in {plural(read.groups.length, 'group')}, separated by {read.delimiter}s:
                     {' '}{read.new} new, {read.known} known from an earlier import.
@@ -135,7 +137,7 @@ export function InventoryImport({ open, onClose, projectId, onImported }: {
                   )}
                 </DrawerSection>
 
-                <DrawerSection title="Leave groups out of scope" icon="dash">
+                <DrawerSection title="Leave groups out of scope" bare>
                   <p className="small muted">For what is not yours, for example because another team owns it. They stay in the list, marked as left out, and can be brought back.</p>
                   <div className="stack">
                     {read.groups.filter((g) => g.name).map((g) => (

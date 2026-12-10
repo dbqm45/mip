@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, Decision, Gap, MappingDetail, Repository, RequirementDecisionType, RequirementDetail, VerificationRun } from '../api';
 import { useAsync, useExpertRole, useShortcuts } from '../hooks';
 import {
-  DECISION_EFFECT, DECISION_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtTokens, fmtUsd, REQUIREMENT_DECISION_LABEL, stateOf, STATUS_LABEL, TERMS,
+  DECISION_EFFECT, DECISION_LABEL, DIMENSIONS, DIMENSION_LABEL, fmtTokens, fmtUsd, gapTitle, REQUIREMENT_DECISION_LABEL, stateOf, STATUS_LABEL, TERMS,
 } from '../labels';
 import { RequirementPanel } from './RequirementPanel';
 import {
@@ -160,11 +160,11 @@ function Summary({ d }: { d: MappingDetail }) {
             {list.slice(0, 3).map((g) => (
               <li key={g.id}>
                 <Pill kind="severity" value={g.severity} />
-                <Link className="grow" to={`/p/${projectId}/gaps?open=${g.id}`}>{g.title}</Link>
+                <Link className="grow" to={`/p/${projectId}/gaps?open=${g.id}`}>{gapTitle(g.title)}</Link>
                 <span className="small muted">{stateOf('gap', g.status).label}</span>
               </li>
             ))}
-            {(gaps.data?.total ?? 0) > 3 && <li><Link className="link small" to={`/p/${projectId}/gaps?q=${encodeURIComponent(f.name)}`}>and {(gaps.data?.total ?? 0) - 3} more in Gaps</Link></li>}
+            {(gaps.data?.total ?? 0) > 3 && <li><Link className="link small" to={`/p/${projectId}/gaps?feature=${f.id}`}>and {(gaps.data?.total ?? 0) - 3} more in Gaps</Link></li>}
           </ul>
         </DrawerSection>
       )}
