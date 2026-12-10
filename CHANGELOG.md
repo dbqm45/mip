@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.4] — 2026-12-10
+### Added
+- **frontend:** bring features, architecture and reference list to the new design (#11)
+
 ## [0.1.3] — 2026-12-10
 ### Added
 - **frontend:** bring gaps, backlog, verification and readiness to the new design (#10)
