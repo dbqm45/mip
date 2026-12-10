@@ -6,6 +6,7 @@ from collections import Counter
 
 from ..enums import Dimension, Priority, RecommendationStatus, Severity
 from ..models import Gap, Recommendation
+from ..services import gap_priority
 from .base import AgentContext
 from .contracts import RecommendationProposal
 
@@ -30,42 +31,43 @@ def _template(gap: Gap) -> tuple[str, str, list[str], list[str]]:
     name = src.name
     cat = Dimension(gap.category)
     if cat == Dimension.FUNCTIONAL:
-        return (f"Zaimplementuj w A: {name}",
-                f"Przenieś funkcjonalność „{name}” do aplikacji A. Zakres w B — {src.description or '-'}.",
-                [f"Funkcjonalność „{name}” dostępna w A z zachowaniem reguł biznesowych z B",
-                 "Kontrakt API uzgodniony (OpenAPI) i opisany", "Testy integracyjne i E2E przechodzą na snapshotcie A"],
-                ["Test kontraktowy API", "Test integracyjny warstwy serwisowej", "Scenariusz E2E porównawczy B vs A"])
+        return (f"Implement in A: {name}",
+                f"Move the feature “{name}” to application A. Scope in B — {src.description or '-'}.",
+                [f"The feature “{name}” is available in A and preserves the business rules from B",
+                 "API contract agreed (OpenAPI) and documented", "Integration and E2E tests pass on the A snapshot"],
+                ["API contract test", "Service layer integration test", "Comparative E2E scenario B vs A"])
     if cat == Dimension.BACKEND:
-        return (f"Logika backendowa: {name}", f"Zaimplementuj logikę serwisową odpowiadającą endpointom B: {eps}.",
-                ["Reguły biznesowe i walidacje zgodne z B", "Obsługa błędów zgodna ze standardem A"],
-                ["Testy jednostkowe reguł biznesowych", "Test integracyjny serwisu"])
+        return (f"Backend logic: {name}", f"Implement service logic that corresponds to the B endpoints: {eps}.",
+                ["Business rules and validations consistent with B", "Error handling consistent with the A standard"],
+                ["Unit tests for business rules", "Service integration test"])
     if cat == Dimension.API:
-        return (f"Uzupełnij kontrakt API: {name}", f"Zapewnij w A odpowiedniki metod/endpointów z B: {eps}.",
-                ["Wszystkie operacje HTTP z B mają odpowiedniki w A", "Różnice kontraktu udokumentowane lub zaadaptowane"],
+        return (f"Complete the API contract: {name}", f"Provide counterparts in A for the methods/endpoints from B: {eps}.",
+                ["All HTTP operations from B have counterparts in A", "Contract differences documented or adapted"],
                 ["Test kontraktowy (schemat OpenAPI) request/response"])
     if cat == Dimension.FRONTEND:
-        return (f"Widok UI: {name}", f"Dodaj w A widok/proces użytkownika odpowiadający ścieżkom B: {routes}.",
-                ["Przepływ użytkownika odwzorowany 1:1 lub świadomie zmieniony", "Walidacje formularzy i komunikaty zgodne"],
-                ["Test E2E (Playwright) przepływu użytkownika"])
+        return (f"UI view: {name}", f"Add a user view/flow in A that corresponds to the B routes: {routes}.",
+                ["User flow reproduced 1:1 or deliberately changed", "Form validations and messages consistent"],
+                ["E2E test (Playwright) of the user flow"])
     if cat == Dimension.DATA:
-        return (f"Model danych i migracja: {name}", f"Zapewnij odwzorowanie encji B ({ents}) w modelu A i przygotuj transformację danych.",
-                ["Każde pole z B ma odpowiednik lub decyzję o pominięciu", "Brak utraty danych w migracji próbnej"],
-                ["Test transformacji danych na próbce produkcyjnej (zanonimizowanej)"])
+        return (f"Data model and migration: {name}", f"Ensure the B entities ({ents}) are represented in the A model and prepare the data transformation.",
+                ["Every field from B has a counterpart or a decision to omit it", "No data loss in the trial migration"],
+                ["Data transformation test on a (anonymized) production sample"])
     if cat == Dimension.INTEGRATION:
-        return (f"Integracje i przetwarzanie async: {name}", f"Skonfiguruj w A integracje używane w B: {ints}.",
-                ["Kolejki/eventy/joby skonfigurowane w A", "Obsługa błędów i ponowień (retry/DLQ)"],
-                ["Test integracyjny z brokerem wiadomości"])
+        return (f"Integrations and async processing: {name}", f"Configure in A the integrations used in B: {ints}.",
+                ["Queues/events/jobs configured in A", "Error and retry handling (retry/DLQ)"],
+                ["Integration test with the message broker"])
     if cat == Dimension.SECURITY:
-        return (f"Autoryzacja: {name}", "Odwzoruj w A reguły dostępu obowiązujące w B (role/uprawnienia).",
-                ["Nieuprawniony użytkownik otrzymuje 401/403", "Macierz uprawnień zgodna z B lub świadomie zmieniona"],
-                ["Testy autoryzacji dla każdej roli"])
-    return (f"Testy w A: {name}", "Przygotuj testy potwierdzające działanie funkcjonalności w A.",
-            ["Testy pokrywają scenariusze z B", "Testy uruchamiane w CI dla snapshotu A"],
+        return (f"Authorization: {name}", "Reproduce in A the access rules that apply in B (roles/permissions).",
+                ["An unauthorized user receives 401/403", "Permission matrix consistent with B or deliberately changed"],
+                ["Authorization tests for every role"])
+    return (f"Tests in A: {name}", "Prepare tests that confirm the feature works in A.",
+            ["Tests cover the scenarios from B", "Tests run in CI against the A snapshot"],
             ["Testy integracyjne", "Test E2E"])
 
 
 def recommend(ctx: AgentContext, gaps: list[Gap], previous: dict[tuple[str, str], dict]) -> list[Recommendation]:
     proposals = []
+    weighs = gap_priority.raised(ctx.db, gaps[0].project_id, {g.mapping.source_feature_id for g in gaps}) if gaps else {}
     gap_by_feature_cat = {(g.mapping.source_feature_id, g.category): g for g in gaps}
     for g in gaps:
         title, desc, ac, tests = _template(g)
@@ -73,7 +75,13 @@ def recommend(ctx: AgentContext, gaps: list[Gap], previous: dict[tuple[str, str]
         for d in DEPENDS_ON.get(Dimension(g.category), []):
             if dep := gap_by_feature_cat.get((g.mapping.source_feature_id, d)):
                 deps.append(dep.title)
-        proposals.append({"gap_id": g.id, "title": title, "description": desc, "priority": PRIORITY[Severity(g.severity)],
+        priority = PRIORITY[Severity(g.severity)]
+        if steps_why := weighs.get(g.mapping.source_feature_id):
+            raised_to = gap_priority.apply(priority, steps_why[0])
+            if raised_to != priority:
+                desc = f"{desc}\n\nPriority {raised_to} instead of {priority}: {' and '.join(steps_why[1])}."
+                priority = raised_to
+        proposals.append({"gap_id": g.id, "title": title, "description": desc, "priority": priority,
                           "acceptance_criteria": ac, "suggested_tests": tests, "dependencies": deps})
 
     valid = ctx.validate(RecommendationProposal, proposals)
@@ -88,8 +96,10 @@ def recommend(ctx: AgentContext, gaps: list[Gap], previous: dict[tuple[str, str]
         seen.add(dedupe)
         prev = previous.get((g.mapping.source_feature_id, g.category), {})
         r = Recommendation(gap_id=g.id, title=p.title, description=p.description,
-                           priority=prev.get("priority", p.priority),
+                           priority=prev["priority"] if prev.get("priority_by_hand") else p.priority,  # a person's priority stays
+                           priority_by_hand=bool(prev.get("priority_by_hand")),
                            status=prev.get("status", RecommendationStatus.PROPOSED), assignee=prev.get("assignee"),
+                           ticket=prev.get("ticket"),
                            acceptance_criteria=p.acceptance_criteria, suggested_tests=p.suggested_tests,
                            dependencies=p.dependencies)
         ctx.db.add(r)

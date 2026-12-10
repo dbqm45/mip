@@ -1,24 +1,22 @@
 import { FormEvent, Fragment, ReactNode, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { api, FeatureDetail, Repository, VerificationRun } from '../api';
-import { useAsync } from '../hooks';
-import {
-  Confidence, Drawer, Empty, ErrorNote, EvidenceList, Loading, Pager, RunPill, Select, SideMark, StatusBadge, Tag,
-} from '../components/ui';
-import { fmtDate, shortSha, STATUS_LABEL, TEST_RESULT_LABEL } from '../labels';
-import { useProject } from './ProjectLayout';
+import { useAsync, useUrlFilters } from '../hooks';
+import { Confidence, DataList, DescriptionPart, Drawer, DrawerSection, Empty, ErrorNote, EvidenceList, FilterBar, IconTile, Loading, PageHeader, Pager, Pill, RowMain, SearchField, Select, SideMark, Tag } from '../components/ui';
+import { fmtDate, shortSha, stateOf, STATUS_LABEL, TERMS } from '../labels';
+import { pageTitle, useProject } from './ProjectLayout';
 
 const LIMIT = 100;
 
 export function FeaturesPage() {
   const { projectId, source, target, dashboard } = useProject();
-  const [params, setParams] = useSearchParams();
-  const side = (params.get('side') ?? 'B') as 'A' | 'B';
-  const app = side === 'B' ? source : target;
-  const [status, setStatus] = useState('');
-  const [capability, setCapability] = useState('');
-  const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const { params, get, set } = useUrlFilters({ side: 'B' }, () => setPage(1));
+  const side = get('side') as 'A' | 'B';
+  const app = side === 'B' ? source : target;
+  const status = get('status');
+  const capability = get('capability');
+  const q = get('q');
   const [adding, setAdding] = useState(false);
   const caps = useAsync(() => api.capabilities(projectId), [projectId]);
   const list = useAsync(
@@ -27,79 +25,73 @@ export function FeaturesPage() {
     [app?.id, status, capability, q, page, dashboard?.latest_analysis?.id],
   );
   const open = params.get('open');
-  const set = (k: string, v: string | null) => {
-    const n = new URLSearchParams(params);
-    if (v) n.set(k, v); else n.delete(k);
-    setParams(n, { replace: true });
-  };
 
-  const groups = new Map<string, NonNullable<typeof list.data>['items']>();
+  type Item = NonNullable<typeof list.data>['items'][number];
+  const byArea = new Map<string, Item[]>();
   list.data?.items.forEach((f) => {
-    const k = f.business_capability ?? 'Bez obszaru';
-    groups.set(k, [...(groups.get(k) ?? []), f]);
+    const k = f.business_capability ?? TERMS.noArea;
+    byArea.set(k, [...(byArea.get(k) ?? []), f]);
   });
+  const groups = [...byArea.entries()].map(([k, rows]) => ({ key: k, title: k, rows }));
 
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Katalog funkcjonalności</h1>
-          <p className="muted">Funkcjonalności biznesowe wykryte w kodzie, z dowodami: repozytorium, plik, symbol i commit.</p>
-        </div>
-        <button className="btn ghost" onClick={() => setAdding(true)} disabled={!app}>Dodaj ręcznie</button>
-      </header>
+      <PageHeader
+        title={pageTitle('features')}
+        subtitle="Business features detected in code, with evidence: repository, file, symbol and commit."
+        actions={<button className="btn ghost" onClick={() => setAdding(true)} disabled={!app}>Add manually</button>}
+      />
 
       <div className="segmented" role="tablist">
         {(['B', 'A'] as const).map((s) => (
           <button key={s} role="tab" aria-selected={side === s} className={side === s ? 'on' : ''}
-                  onClick={() => { set('side', s); setPage(1); }}>
-            <SideMark side={s} /> {s === 'B' ? source?.name ?? 'Aplikacja B' : target?.name ?? 'Aplikacja A'}
+                  onClick={() => set('side', s)}>
+            <SideMark side={s} /> {s === 'B' ? source?.name ?? 'Application B' : target?.name ?? 'Application A'}
           </button>
         ))}
       </div>
 
-      <div className="filters">
-        <Select label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }}
-                options={[['', 'Wszystkie'], ...Object.entries(STATUS_LABEL)]} />
-        <Select label="Obszar" value={capability} onChange={(v) => { setCapability(v); setPage(1); }}
-                options={[['', 'Wszystkie'], ...(caps.data ?? []).map((c): [string, string] => [c, c])]} />
-        <label className="field inline grow"><span>Szukaj</span>
-          <input type="search" placeholder="nazwa, klucz, endpoint" onKeyDown={(e) => e.key === 'Enter' && setQ((e.target as HTMLInputElement).value)}
-                 onBlur={(e) => setQ(e.target.value)} />
-        </label>
-      </div>
+      <FilterBar
+        search={<SearchField value={q} onChange={(v) => set('q', v)} placeholder="Search by name, key or endpoint" />}
+        status={<Select label="Status" value={status} onChange={(v) => set('status', v)}
+                        options={[['', 'All'], ...Object.entries(STATUS_LABEL)]} />}
+        area={<Select label="Area" value={capability} onChange={(v) => set('capability', v)}
+                      options={[['', 'All'], ...(caps.data ?? []).map((c): [string, string] => [c, c])]} />}
+        count={list.data && `${list.data.total} ${list.data.total === 1 ? 'feature' : 'features'}`}
+      />
 
       <ErrorNote error={list.error} />
       {list.loading && !list.data && <Loading />}
-      {list.data && list.data.items.length === 0 && (
-        <Empty title="Brak funkcjonalności">
-          <p>Katalog powstaje podczas analizy. Jeśli analiza już się odbyła, zmień filtry.</p>
-        </Empty>
+      {list.data && (
+        <DataList
+          label="Features"
+          columns={[{ label: 'Feature', width: 'minmax(0, 1fr)' }, { label: 'Labels', width: '260px', end: true }, { label: 'Status', width: '150px', end: true }]}
+          groups={groups}
+          rowKey={(f) => f.id}
+          selected={open}
+          onOpen={(f) => set('open', f.id)}
+          cells={(f) => [
+            <RowMain title={f.name} meta={f.description?.split(/;\s+/).filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && '; '}<DescriptionPart text={part} /></Fragment>)} />,
+            <>
+              {f.manual && <Tag tone="wa">Manual</Tag>}
+              {f.components?.secured && <Tag title="Authorization rules detected">Authorization</Tag>}
+              <Tag mono>{f.evidence_count} evidence</Tag>
+            </>,
+            <Pill kind="status" value={f.status} />,
+          ]}
+          empty={(
+            <Empty icon="features" title="No features">
+              <p>The catalog is built during analysis. If an analysis has already run, change the filters.</p>
+            </Empty>
+          )}
+          footer={list.data.total > LIMIT && (
+            <>
+              <span>Showing {(page - 1) * LIMIT + 1}&ndash;{Math.min(page * LIMIT, list.data.total)} of {list.data.total}</span>
+              <Pager page={page} total={list.data.total} limit={LIMIT} onPage={setPage} />
+            </>
+          )}
+        />
       )}
-      {[...groups.entries()].map(([cap, items]) => (
-        <section key={cap} className="feat-group">
-          <h2>{cap} <span className="muted small">{items.length}</span></h2>
-          <ul className="feat-list">
-            {items.map((f) => (
-              <li key={f.id}>
-                <button className="feat-row" onClick={() => set('open', f.id)}>
-                  <span className="fr-name">
-                    <strong>{f.name}</strong>
-                    <span className="small muted">{f.description}</span>
-                  </span>
-                  <span className="fr-tags">
-                    {f.manual && <Tag tone="warn">ręcznie</Tag>}
-                    {f.components?.secured && <Tag title="Wykryto reguły autoryzacji">autoryzacja</Tag>}
-                    <Tag tone="ev">{f.evidence_count} dowodów</Tag>
-                  </span>
-                  <StatusBadge status={f.status} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {list.data && <Pager page={page} total={list.data.total} limit={LIMIT} onPage={setPage} />}
 
       <FeatureDrawer id={open} onClose={() => set('open', null)} />
       {app && <AddFeatureDrawer open={adding} appId={app.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} />}
@@ -123,36 +115,41 @@ function FeatureDrawer({ id, onClose }: { id: string | null; onClose: () => void
 
   const c = f?.components ?? {};
   return (
-    <Drawer open={!!id} onClose={onClose} wide title={f?.name ?? 'Funkcjonalność'}>
+    <Drawer open={!!id} onClose={onClose} wide title={f?.name ?? 'Feature'}>
       {error && <div className="note error">{error}</div>}
       {!f && !error && <Loading />}
       {f && (
         <div className="stack">
           <div className="row-wrap">
-            <StatusBadge status={f.status} />
+            <Pill kind="status" value={f.status} />
             <span className="mono small">{f.key}</span>
             <Confidence value={f.confidence} />
-            {f.mapping_id && <Link className="link" to={`../mapping?open=${f.mapping_id}`}>Otwórz mapowanie</Link>}
+            {f.mapping_id && <Link className="link" to={`../mapping?open=${f.mapping_id}`}>Open mapping</Link>}
           </div>
-          {f.description && <p>{f.description}</p>}
+          {f.description && (
+            <ul className="desc-lines">
+              {f.description.split(/;\s+/).filter(Boolean).map((line, i) => <li key={i}><DescriptionPart text={line} /></li>)}
+            </ul>
+          )}
           {f.mapped_from.length > 0 && (
-            <p className="small">Odpowiednik dla funkcjonalności B:{' '}
+            <p className="small">Equivalent of B feature:{' '}
               {f.mapped_from.map((m) => <Link key={m.mapping_id} className="link" to={`../mapping?open=${m.mapping_id}`}>{m.name}</Link>)
                 .reduce<ReactNode[]>((a, x, i) => (i ? [...a, ', ', x] : [x]), [])}
             </p>
           )}
-          <section className="comp-grid">
-            <Comp title="Endpointy API" items={(c.api_endpoints ?? []).map((e: any) => `${e.method} ${e.path}${e.secured ? '  🔒' : ''}`)} mono />
-            <Comp title="Widoki UI" items={(c.frontend_routes ?? []).map((r: any) => `${r.path}${r.component ? ` (${r.component})` : ''}`)} mono />
-            <Comp title="Encje danych" items={(c.data_entities ?? []).map((e: any) => e.table ? `${e.name} → ${e.table}` : e.name)} />
-            <Comp title="Integracje" items={(c.integrations ?? []).map((i: any) => `${i.type}: ${i.name}`)} />
-            <Comp title="Testy" items={(c.tests ?? []).map((t: any) => t.file)} mono />
-            <Comp title="Serwisy" items={c.services ?? []} />
-          </section>
-          <section>
-            <h3>Dowody</h3>
-            <EvidenceList items={f.evidence} />
-          </section>
+          <DrawerSection title="Components" icon="overview" bare>
+           <div className="comp-grid">
+            <Comp title="API endpoints" items={(c.api_endpoints ?? []).map((e: any) => `${e.method} ${e.path}${e.secured ? '  🔒' : ''}`)} mono />
+            <Comp title="UI views" items={(c.frontend_routes ?? []).map((r: any) => `${r.path}${r.component ? ` (${r.component})` : ''}`)} mono />
+            <Comp title="Data entities" items={(c.data_entities ?? []).map((e: any) => e.table ? `${e.name} → ${e.table}` : e.name)} />
+            <Comp title="Integrations" items={(c.integrations ?? []).map((i: any) => `${i.type}: ${i.name}`)} />
+            <Comp title="Tests" items={(c.tests ?? []).map((t: any) => t.file)} mono />
+            <Comp title="Services" items={c.services ?? []} />
+           </div>
+          </DrawerSection>
+          <DrawerSection title="Evidence" icon="search" bare>
+            <EvidenceList items={f.evidence} boxed />
+          </DrawerSection>
           <VerificationBox featureId={f.id} repos={repos.data ?? []} runs={runs} onRun={load} />
         </div>
       )}
@@ -165,7 +162,7 @@ function Comp({ title, items, mono }: { title: string; items: string[]; mono?: b
     <div className="comp">
       <h4>{title}</h4>
       {items.length ? <ul>{items.map((x, i) => <li key={i} className={mono ? 'mono small' : 'small'}>{x}</li>)}</ul>
-        : <p className="small muted">brak</p>}
+        : <p className="small muted">none</p>}
     </div>
   );
 }
@@ -188,56 +185,66 @@ export function VerificationBox({ featureId, repos, runs, onRun }: {
     setBusy(false);
   };
   return (
-    <section className="panel">
-      <h3>Weryfikacja testami</h3>
-      <p className="small muted">Uruchamia polecenie testowe w repozytorium aplikacji A. Wynik pozytywny na analizowanym snapshotcie
-        jest jedynym sposobem na status „Zweryfikowane”.</p>
+    <DrawerSection title="Test verification" icon="verification">
+      <p className="small muted">Runs a test command in the repository of application A. A passing result on the analyzed snapshot
+        is the only way to reach the "Verified" status.</p>
       <form className="verify-form" onSubmit={submit}>
-        <select aria-label="Repozytorium A" value={repo} onChange={(e) => setRepo(e.target.value)}>
-          <option value="">Repozytorium A: wybierz automatycznie</option>
+        <select aria-label="Repository A" value={repo} onChange={(e) => setRepo(e.target.value)}>
+          <option value="">Repository A: choose automatically</option>
           {repos.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
-        <input aria-label="Polecenie" required placeholder="np. pytest tests/test_accounts.py" value={command}
+        <input aria-label="Command" required placeholder="e.g. pytest tests/test_accounts.py" value={command}
                onChange={(e) => setCommand(e.target.value)} />
-        <input aria-label="Zestaw testów" placeholder="zestaw (opcjonalnie)" value={suite} onChange={(e) => setSuite(e.target.value)} />
-        <button className="btn primary" disabled={busy}>Uruchom testy</button>
+        <input aria-label="Test suite" placeholder="suite (optional)" value={suite} onChange={(e) => setSuite(e.target.value)} />
+        <button className="btn primary" disabled={busy}>Run tests</button>
       </form>
       {error && <div className="note error">{error}</div>}
-      {runs.length > 0 && <RunsTable runs={runs} />}
-    </section>
+      {runs.length > 0 && <RunsWithLog runs={runs} />}
+    </DrawerSection>
   );
 }
 
-export function RunsTable({ runs, withFeature }: { runs: VerificationRun[]; withFeature?: boolean }) {
+/** Test runs inside a drawer: picking a run shows its log under the list (a drawer does not open another drawer). */
+function RunsWithLog({ runs }: { runs: VerificationRun[] }) {
   const [open, setOpen] = useState<string | null>(null);
+  const run = runs.find((r) => r.id === open);
   return (
-    <table className="table">
-      <thead>
-        <tr>
-          {withFeature && <th>Funkcjonalność</th>}
-          <th>Wynik</th><th>Polecenie</th><th>Commit A</th><th>Zakończono</th><th />
-        </tr>
-      </thead>
-      <tbody>
-        {runs.map((r) => (
-          <Fragment key={r.id}>
-            <tr>
-              {withFeature && <td>{r.feature_name}</td>}
-              <td><RunPill status={r.result} label={TEST_RESULT_LABEL[r.result] ?? r.result} />
-                {r.on_current_snapshot === false && r.commit_sha && <span className="small muted"> (stary snapshot)</span>}</td>
-              <td className="mono small">{r.command}</td>
-              <td className="mono small" title={r.commit_sha ?? ''}>{shortSha(r.commit_sha)}</td>
-              <td className="small">{fmtDate(r.finished_at)}</td>
-              <td>{r.output && <button className="btn ghost small" onClick={() => setOpen(open === r.id ? null : r.id)}>
-                {open === r.id ? 'Ukryj log' : 'Log'}</button>}</td>
-            </tr>
-            {open === r.id && (
-              <tr key={`${r.id}-out`}><td colSpan={withFeature ? 6 : 5}><pre className="log">{r.output}</pre></td></tr>
-            )}
-          </Fragment>
-        ))}
-      </tbody>
-    </table>
+    <div className="stack">
+      <RunList runs={runs} selected={open} onOpen={(r) => setOpen(open === r.id ? null : r.id)} />
+      {run?.output && <pre className="log" aria-label="Test log">{run.output}</pre>}
+    </div>
+  );
+}
+
+/** Test runs against application A: what ran, on which commit, when, and the result. Opening a run shows its log. */
+export function RunList({ runs, withFeature, selected, onOpen }: {
+  runs: VerificationRun[]; withFeature?: boolean; selected?: string | null; onOpen: (r: VerificationRun) => void;
+}) {
+  const old = (r: VerificationRun) => (r.on_current_snapshot === false && r.commit_sha ? ' · old snapshot' : '');
+  return (
+    <DataList
+      label="Test runs"
+      columns={[
+        { label: withFeature ? <><SideMark side="A" /> Feature</> : 'Command', width: 'minmax(0, 1fr)' },
+        { label: 'Commit A', width: '110px' },
+        { label: 'Finished', width: '150px' },
+        { label: 'Result', width: '150px', end: true },
+      ]}
+      rows={runs}
+      rowKey={(r) => r.id}
+      selected={selected}
+      onOpen={onOpen}
+      rowTitle={(r) => (r.output ? 'Open the log' : 'No log')}
+      cells={(r) => [
+        withFeature
+          ? <RowMain lead={<IconTile icon="verification" tone={stateOf('run', r.result).tone} />} title={r.feature_name}
+                     meta={<><span className="mono">{r.command}</span>{old(r)}</>} />
+          : <RowMain title={<span className="mono small">{r.command}</span>} meta={old(r) ? 'old snapshot' : undefined} />,
+        <code title={r.commit_sha ?? ''}>{shortSha(r.commit_sha)}</code>,
+        <span className="small muted">{fmtDate(r.finished_at)}</span>,
+        <Pill kind="run" value={r.result} />,
+      ]}
+    />
   );
 }
 
@@ -256,16 +263,16 @@ function AddFeatureDrawer({ open, appId, onClose, onDone }: { open: boolean; app
     } catch (err) { setError((err as Error).message); }
   };
   return (
-    <Drawer open={open} onClose={onClose} title="Dodaj funkcjonalność ręcznie">
+    <Drawer open={open} onClose={onClose} title="Add feature manually">
       <form className="stack" onSubmit={submit}>
-        <p className="small muted">Użyj, gdy analiza nie wykryła funkcjonalności, którą zna zespół. Funkcjonalność ręczna nie jest
-          usuwana przy kolejnych analizach.</p>
-        <label className="field"><span>Klucz</span><input required value={key} onChange={(e) => setKey(e.target.value)} placeholder="customer.merge" /></label>
-        <label className="field"><span>Nazwa</span><input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer — scalanie duplikatów" /></label>
-        <label className="field"><span>Obszar biznesowy</span><input value={cap} onChange={(e) => setCap(e.target.value)} placeholder="Customer Management" /></label>
-        <label className="field"><span>Opis</span><textarea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
+        <p className="small muted">Use this when the analysis did not detect a feature the team knows about. A manual feature is not
+          removed by subsequent analyses.</p>
+        <label className="field"><span>Key</span><input required value={key} onChange={(e) => setKey(e.target.value)} placeholder="customer.merge" /></label>
+        <label className="field"><span>Name</span><input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer — duplicate merging" /></label>
+        <label className="field"><span>{TERMS.area}</span><input value={cap} onChange={(e) => setCap(e.target.value)} placeholder="Customer Management" /></label>
+        <label className="field"><span>Description</span><textarea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
         {error && <div className="note error">{error}</div>}
-        <div className="row-end"><button className="btn primary">Dodaj funkcjonalność</button></div>
+        <div className="row-end"><button className="btn primary">Add feature</button></div>
       </form>
     </Drawer>
   );

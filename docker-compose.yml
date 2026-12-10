@@ -1,35 +1,53 @@
 services:
   db:
-    image: pgvector/pgvector:pg16
+    # The same major version as the platform's RDS. From 18 on the image keeps the data in /var/lib/postgresql/18/docker,
+    # so the volume is mounted one level up. A volume of an earlier version is not compatible: `docker compose down -v`.
+    image: postgres:18
     environment:
       POSTGRES_USER: mip
       POSTGRES_PASSWORD: mip
       POSTGRES_DB: mip
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes: [pgdata:/var/lib/postgresql]
+    # Least privilege: run as the postgres user from the start (no chown/gosu needed) and drop every capability.
+    user: postgres
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mip"]
       interval: 5s
       retries: 10
 
-  backend:
+  # One container: the API and the interface it serves, on port 8080 like every service of the platform.
+  mip:
     build: { context: ., dockerfile: backend/Dockerfile }
     environment:
       MIP_DATABASE_URL: postgresql+psycopg://mip:mip@db:5432/mip
-      MIP_CORS_ORIGINS: http://localhost:8080
       MIP_AI_PROVIDER: ${MIP_AI_PROVIDER:-heuristic}
       # Demo project from ./samples on first start (empty database). Set to false for real use.
       MIP_SEED_DEMO: ${MIP_SEED_DEMO:-true}
+      # The image switches these off (a shared deployment); on a developer machine the demo and local directories are fine.
+      MIP_ENABLE_DEMO: ${MIP_ENABLE_DEMO:-true}
+      MIP_ALLOW_LOCAL_PATHS: ${MIP_ALLOW_LOCAL_PATHS:-true}
+      # No TLS to the database in the same Compose network (the platform's RDS requires it, the default is `require`).
+      MIP_DB_SSLMODE: disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     depends_on:
       db: { condition: service_healthy }
-    volumes: [work:/data]
-    ports: ["8000:8000"]
+    # Same constraints as on the platform: a read-only root file system. Scratch space for repository checkouts
+    # (/data) and temporary files (/tmp) is re-created on restart; a tmpfs is private to this container.
+    read_only: true
+    tmpfs: ["/data:mode=1777", "/tmp:mode=1777"]
+    # Published on localhost only; change the host side to expose it on the network.
+    ports: ["127.0.0.1:8080:8080"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
-  frontend:
-    build: ./frontend
-    depends_on: [backend]
-    ports: ["8080:80"]
-
+# Only the database has a persistent volume, and only the db service mounts it.
 volumes:
   pgdata:
-  work:

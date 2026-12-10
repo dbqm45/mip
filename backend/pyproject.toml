@@ -1,8 +1,18 @@
 [project]
 name = "mip"
-version = "0.1.0"
+version = "0.1.1"
 description = "Migration Intelligence Platform - backend API"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+extend-exclude = ["data", ".venv"]
+
+[tool.ruff.lint]
+# Errors, pyflakes (unused imports and names), whitespace. Line length is not enforced: the code
+# keeps long lines where a break would hurt readability.
+select = ["E", "F", "W"]
+ignore = ["E501"]

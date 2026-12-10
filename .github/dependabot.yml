@@ -1,0 +1,9 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Produces titles like "ci(deps): bump actions/checkout from 4 to 5": valid Conventional Commits that do not release.
+    commit-message:
+      prefix: "ci(deps)"

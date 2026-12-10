@@ -1,0 +1,46 @@
+name: Build image (test)
+
+# DRAFT, started by hand only. Builds the image of this repository and pushes it to the ECR of the EVNM test account, the way
+# evnm-infrastructure builds its Fluent Bit image (docker-fluent-bit-test.yml). It cannot succeed until the ECR repository
+# and the role below exist (docs/infra.md, 2.3 and 3.1); the inputs of the shared workflow are copied from that example
+# and have not been run from here yet. No deployment step: which shared workflow the platform uses for it is open (3.2).
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tag:
+    name: Date tag
+    runs-on: ubuntu-latest
+    outputs:
+      date_tag: ${{ steps.set_date_tag.outputs.date_tag }}
+    steps:
+      - name: Set date tag
+        id: set_date_tag
+        run: echo "date_tag=$(date -u +%Y%m%d)-$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build the image and push it to ECR
+    needs: [tag]
+    uses: circlek-global/arp-global-workflow-build-docker-ecr/.github/workflows/build-docker-ecr.yml@v5
+    with:
+      AWS_ACCOUNT_ID: "448049818452" # the EVNM test account
+      DEPLOYER_ROLE_NAME: evnm-test-gha-migration-intelligence-builder # TODO: to be created in arp-github (does not exist yet)
+      JOB_GITHUB_ENVIRONMENT: test-build # TODO: the GitHub environment (3.3)
+      AWS_REGION: eu-central-1
+      CHECKOUT_GIT_REF: ${{ github.sha }}
+      ECR_REPOSITORY: evnm-test-migration-intelligence
+      DOCKER_TAG_1: ${{ needs.tag.outputs.date_tag }}
+      DOCKER_TAG_2: latest
+      RUNNER_LABEL_ARRAY_STRING: '["ubuntu-latest"]'
+      # The image is built from the repository root (it copies frontend/, backend/ and samples/), the Dockerfile is in backend/.
+      # Whether the shared workflow takes a Dockerfile outside of SUB_DIR is to be checked (docs/infra.md, 3.1).
+      SUB_DIR: .
+      DOCKER_FILE_NAME: backend/Dockerfile

@@ -45,27 +45,37 @@ def init_db() -> None:
 def _init(eng) -> None:
     from sqlalchemy.exc import OperationalError
 
-    from . import models  # noqa: F401  (register mappers)
+    from . import migrate, models  # noqa: F401  (register mappers)
 
     try:
-        Base.metadata.create_all(eng)
-        _add_missing_columns(eng)
+        if settings.migrate_on_start:
+            migrate.upgrade(eng)
+        else:
+            migrate.require_head(eng)
     except OperationalError as exc:
         if "readonly" in str(exc).lower() or "read-only" in str(exc).lower():
             where = eng.url.database if eng.url.get_backend_name() == "sqlite" else eng.url.render_as_string(hide_password=True)
             raise DatabaseNotWritable(
-                f"Baza danych {where} jest tylko do odczytu, a MIP musi ją utworzyć lub zaktualizować schemat. "
-                "Sprawdź właściciela i uprawnienia pliku bazy, plików -wal/-shm i katalogu (np. po uruchomieniu z sudo), "
-                "usuń starą bazę deweloperską albo wskaż inną przez MIP_DATABASE_URL."
+                f"The database {where} is read-only, but MIP must create it or update its schema. "
+                "Check the owner and permissions of the database file, the -wal/-shm files and the directory (e.g. after running with sudo), "
+                "delete the old development database or point to another one via MIP_DATABASE_URL."
             ) from exc
         raise
 
 
-def _add_missing_columns(eng) -> None:
-    """Minimal forward migration for dev databases: add nullable columns introduced after a table was created.
-    (Use Alembic once the schema stabilises.)"""
-    from sqlalchemy import inspect, text
+def _add_missing_columns(bind) -> None:
+    """Put in the nullable columns that were added to the models after a database was made, without migrations.
 
+    Only for adopting a database that was made before migrations existed (see `migrate.upgrade`); every change since is
+    a migration. `bind` is an engine or an open connection."""
+    from sqlalchemy import inspect, text
+    from sqlalchemy.engine import Engine
+
+    if isinstance(bind, Engine):
+        with bind.begin() as conn:
+            _add_missing_columns(conn)
+        return
+    eng = bind
     insp = inspect(eng)
     missing = []
     for table in Base.metadata.sorted_tables:
@@ -75,10 +85,9 @@ def _add_missing_columns(eng) -> None:
         missing += [(table, col) for col in table.columns if col.name not in have and col.nullable]
     if not missing:
         return  # nothing to write: a read-only database with a current schema still works
-    with eng.begin() as conn:
-        for table, col in missing:
-            ddl = col.type.compile(dialect=eng.dialect)
-            conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{col.name}" {ddl}'))
+    for table, col in missing:
+        ddl = col.type.compile(dialect=eng.dialect)
+        eng.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{col.name}" {ddl}'))
 
 
 def get_db() -> Iterator[Session]:

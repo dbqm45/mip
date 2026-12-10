@@ -83,6 +83,146 @@ DECISION_TO_REVIEW = {
 }
 
 
+class TransformationType(StrEnum):
+    """How a source feature changes in the target (independent of how far the migration has got)."""
+
+    DIRECT_REPLACEMENT = "DIRECT_REPLACEMENT"
+    REIMPLEMENTATION = "REIMPLEMENTATION"
+    ENHANCEMENT = "ENHANCEMENT"
+    FUNCTIONAL_TRANSFORMATION = "FUNCTIONAL_TRANSFORMATION"
+    RETIRED_BY_DESIGN = "RETIRED_BY_DESIGN"
+
+
+class RequirementStatus(StrEnum):
+    """Migration status of a requirement. Derived from the feature status, decisions and tests; never set by hand."""
+
+    IDENTIFIED = "IDENTIFIED"
+    REQUIRED = "REQUIRED"
+    IN_PROGRESS = "IN_PROGRESS"
+    IMPLEMENTED = "IMPLEMENTED"
+    VERIFIED = "VERIFIED"
+    ACCEPTED = "ACCEPTED"
+    BLOCKED = "BLOCKED"
+
+
+class RequirementState(StrEnum):
+    DRAFT = "DRAFT"
+    APPROVED = "APPROVED"
+    SATISFIED = "SATISFIED"
+    NEEDS_REVIEW = "NEEDS_REVIEW"
+    WITHDRAWN = "WITHDRAWN"
+    CLOSED = "CLOSED"
+
+
+class AssessmentOutcome(StrEnum):
+    EQUIVALENT = "EQUIVALENT"
+    EQUIVALENT_WITH_APPROVED_DEVIATIONS = "EQUIVALENT_WITH_APPROVED_DEVIATIONS"
+    PARTIAL = "PARTIAL"
+    NOT_EQUIVALENT = "NOT_EQUIVALENT"
+    UNDETERMINED = "UNDETERMINED"
+
+
+class RequirementDecision(StrEnum):
+    """Human decisions on a migration requirement. Stored in the same table as mapping decisions."""
+
+    APPROVE_REQUIREMENT = "APPROVE_REQUIREMENT"
+    WITHDRAW_REQUIREMENT = "WITHDRAW_REQUIREMENT"
+    ACCEPT_ASSESSMENT = "ACCEPT_ASSESSMENT"
+    ACCEPT_DEVIATION = "ACCEPT_DEVIATION"
+    RETIRE_BY_DESIGN = "RETIRE_BY_DESIGN"
+    BLOCK = "BLOCK"
+    UNBLOCK = "UNBLOCK"
+    REOPEN = "REOPEN"
+    MARK_OUT_OF_SCOPE = "MARK_OUT_OF_SCOPE"
+    MARK_IN_SCOPE = "MARK_IN_SCOPE"
+    SET_SUNSET_BLOCKER = "SET_SUNSET_BLOCKER"
+    SET_OWNER = "SET_OWNER"
+
+
+class OwnerSource(StrEnum):
+    """Where the owning team of a requirement came from. A person's entry beats what is read from CODEOWNERS."""
+
+    CODEOWNERS = "CODEOWNERS"
+    MANUAL = "MANUAL"
+    IMPORT = "IMPORT"
+
+
+class OwnerCertainty(StrEnum):
+    CONFIRMED = "CONFIRMED"
+    PROBABLE = "PROBABLE"  # for example "Sparks?" in an inventory table
+    UNKNOWN = "UNKNOWN"  # nobody is named
+
+
+class QuestionStatus(StrEnum):
+    OPEN = "OPEN"
+    ANSWERED = "ANSWERED"
+    DROPPED = "DROPPED"  # no longer needed, with a reason
+
+
+class QuestionWeight(StrEnum):
+    """Does the question hold the feature back? Only a BLOCKING open question changes the verdict; a LATER one is shown."""
+
+    BLOCKING = "BLOCKING"
+    LATER = "LATER"
+
+
+class FeatureKind(StrEnum):
+    """What a feature is to the people who use it. A view group is a BusinessCapability, not a kind."""
+
+    VIEW = "VIEW"
+    PROCESS = "PROCESS"
+    OTHER = "OTHER"
+
+
+class Scope(StrEnum):
+    IN_SCOPE = "IN_SCOPE"
+    OUT_OF_SCOPE = "OUT_OF_SCOPE"  # left out on purpose, by a decision with a reason; not counted in readiness
+
+
+class SunsetBlocker(StrEnum):
+    """Does this feature stop the source application from being switched off? Unknown until a person answers."""
+
+    YES = "YES"
+    NO = "NO"
+    UNKNOWN = "UNKNOWN"
+
+
+class Verdict(StrEnum):
+    """Feature readiness (todo #24, #25): can this move, and if not, why not. Derived, never set by hand."""
+
+    READY = "READY"
+    NEEDS_WORK = "NEEDS_WORK"
+    BLOCKED = "BLOCKED"
+    UNKNOWN = "UNKNOWN"
+    OUT_OF_SCOPE = "OUT_OF_SCOPE"
+
+
+class Access(StrEnum):
+    """What a group of people may do in a view."""
+
+    READ = "READ"
+    WRITE = "WRITE"
+
+
+class Certainty(StrEnum):
+    """How a declared fact is known. Nothing declared is a measurement: it says who said it and how sure that person was."""
+
+    STATED = "STATED"  # somebody who knows said so
+    ASSUMED = "ASSUMED"  # a reasonable guess
+    UNVERIFIED = "UNVERIFIED"  # a lead nobody has checked
+
+
+class PrerequisiteKind(StrEnum):
+    INTERNAL = "INTERNAL"  # another requirement of this project
+    EXTERNAL = "EXTERNAL"  # work somewhere else: another team, another system
+
+
+class PrerequisiteStatus(StrEnum):
+    OPEN = "OPEN"
+    DONE = "DONE"
+    DROPPED = "DROPPED"  # it turned out not to be a prerequisite, with a reason
+
+
 class Severity(StrEnum):
     CRITICAL = "CRITICAL"
     HIGH = "HIGH"
@@ -94,7 +234,7 @@ class GapStatus(StrEnum):
     OPEN = "OPEN"
     IN_PROGRESS = "IN_PROGRESS"
     RESOLVED = "RESOLVED"
-    ACCEPTED = "ACCEPTED"  # accepted difference (different by design)
+    ACCEPTED = "ACCEPTED"  # an intentional difference
 
 
 class Priority(StrEnum):

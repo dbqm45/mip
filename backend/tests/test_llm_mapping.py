@@ -22,18 +22,18 @@ class FakeClaude:
             return {"candidates": [{"target_feature_id": cands[k], "verdict": v, "reason": f"ocena {k}"} for k, v in verdicts],
                     "dimensions": [{"dimension": d, "coverage": c, "note": ""} for d, c in dims],
                     "findings": list(findings), "confidence": conf, "human_review_required": review,
-                    "rationale": f"uzasadnienie dla {src_key}", "missing_information": []}
+                    "rationale": f"rationale for {src_key}", "missing_information": []}
 
         if src_key == "customer.list":
             return ok(
                 [("account.list", "PARTIAL")] + [(k, "NOT_EQUIVALENT") for k in cands if k != "account.list"],
                 [("API", "PARTIAL"), ("BACKEND", "FULL")],
                 findings=[
-                    {"dimension": "API", "severity": "HIGH", "description": "A nie obsługuje filtra status",
+                    {"dimension": "API", "severity": "HIGH", "description": "A does not support the status filter",
                      "intentional_difference_suspected": False, "source_path": CUSTOMER_CTRL, "source_line": 18,
                      "target_path": "app/api.py", "target_line": 7},
                     # invented evidence: must be rejected
-                    {"dimension": "DATA", "severity": "LOW", "description": "zmyślone",
+                    {"dimension": "DATA", "severity": "LOW", "description": "made up",
                      "intentional_difference_suspected": False, "source_path": "nie/istnieje.java", "source_line": 1,
                      "target_path": None, "target_line": None},
                 ],
@@ -114,7 +114,7 @@ def test_partial_equivalence_lowers_coverage_and_creates_gap(client, llm_project
     gaps = client.get(f"{API}/projects/{pid}/gaps?limit=500&status=").json()["items"]
     api_gap = next(g for g in gaps if g["feature"]["key"] == "customer.list" and g["category"] == "API")
     detail = client.get(f"{API}/gaps/{api_gap['id']}").json()
-    assert "filtra status" in detail["description"]
+    assert "status filter" in detail["description"]
     assert any(e["path"] == CUSTOMER_CTRL for e in detail["evidence_refs"])
 
 

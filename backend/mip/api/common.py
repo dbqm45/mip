@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from typing import Any, TypeVar
 
-from fastapi import Header, HTTPException, Query
+from fastapi import Header, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import auth
 from ..enums import GapStatus
 from ..models import Evidence, Feature, FeatureMapping, Gap
 from ..schemas import EvidenceOut, FeatureRef, MappingCandidate, MappingOut
+from ..services import trust
 
 M = TypeVar("M")
 
@@ -36,9 +38,40 @@ class Paging:
         return items, total
 
 
-def current_user(x_user: str | None = Header(default=None)) -> str:
-    """MVP identity: X-User header (to be replaced by SSO/OIDC + project-level RBAC)."""
+def current_user(request: Request, x_user: str | None = Header(default=None)) -> str:
+    """Who is acting. With the sign-in switched on (auth.py) the name of the person who signed in, taken from the token the
+    middleware checked and from nothing else; without it (development) whatever the X-User header says."""
+    if auth.enabled():
+        identity = getattr(request.state, "identity", None)
+        if identity is None:  # the middleware answers 401 before this; this is the belt to its braces
+            raise ApiError(401, "unauthenticated", "Not signed in")
+        return identity.name
     return (x_user or "anonymous").strip()[:200] or "anonymous"
+
+
+ROLE_DOMAIN_EXPERT = auth.ROLE_DOMAIN_EXPERT  # the name of the role in MIP_AUTH_ROLES that may make the decisions below
+
+
+def require_role(request: Request, role: str) -> None:
+    """With the sign-in on, only a person who has the role may go on. Without it (development) nobody is asked, as for every
+    other thing: nobody there is signed in, so no role can be told."""
+    if not auth.enabled():
+        return
+    identity = getattr(request.state, "identity", None)
+    if identity is None or role not in identity.roles:
+        raise ApiError(403, "role_required", f"This needs the role {role}, which you do not have",
+                       {"role": role, "your_roles": list(identity.roles) if identity else []})
+
+
+def audit_note(request: Request, text: str) -> None:
+    """What the request changed, in words, for the history of changes (the middleware stores it with who and when)."""
+    request.state.audit_summary = text[:300]
+
+
+def acting_as(user: str, claimed: str | None) -> str:
+    """The reviewer to write on a decision. Some requests carry a `reviewer` of their own (a tool deciding for a person, in
+    development); once people sign in nobody can sign a decision with another name, so it is ignored."""
+    return user if auth.enabled() else (claimed or user)
 
 
 def feature_ref(f: Feature) -> FeatureRef:
@@ -68,6 +101,7 @@ def mapping_out(m: FeatureMapping) -> MappingOut:
         method=m.method,
         findings=m.findings or [],
         llm_usage=m.llm_usage,
+        edge_status=trust.edge_status(m),
     )
 
 

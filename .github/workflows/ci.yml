@@ -21,16 +21,151 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - run: pip install -r requirements-dev.txt
+      - run: ruff check mip tests
       - run: python -m pytest -q
+
+  # The platform runs PostgreSQL 18; the tests above only ever touch SQLite. Same tests, a real server.
+  backend-postgres:
+    name: Backend (pytest on PostgreSQL 18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: mip
+          POSTGRES_PASSWORD: mip
+          POSTGRES_DB: mip
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mip"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MIP_TEST_DATABASE_URL: postgresql+psycopg://mip:mip@localhost:5432/mip
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-postgres.txt -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  # The image is what is deployed: build it and run it the way the platform does (a read-only root file system, only
+  # /tmp and /data writable, no capabilities), then use it. Nothing here needs a database server: SQLite in /tmp.
+  image:
+    name: Image (build and run read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the image
+        run: docker build -f backend/Dockerfile --build-arg MIP_VERSION=ci -t mip:ci .
+      # Known vulnerabilities in the packages of the image (the operating system and Python). Only HIGH and CRITICAL ones
+      # that have a fix: one that cannot be fixed yet would fail every build and nobody could act on it. A finding that is
+      # accepted on purpose goes to .trivyignore with the reason.
+      - name: Scan the image for known vulnerabilities
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" -w /work \
+            aquasec/trivy:0.58.0 image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            --ignorefile /work/.trivyignore mip:ci
+      - name: Start it as the platform does
+        run: |
+          docker run -d --name mip --read-only --tmpfs /tmp --tmpfs /data:mode=1777 \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            -e MIP_DATABASE_URL=sqlite:////tmp/mip.db \
+            -e MIP_ENABLE_DEMO=true -e MIP_ALLOW_LOCAL_PATHS=true -e MIP_SEED_DEMO=true \
+            -p 8080:8080 -p 9090:9090 mip:ci
+      - name: It answers, and serves the interface and the API on one port
+        run: |
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8080/health
+          echo; curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+          curl -fsS http://127.0.0.1:8080/p/some-id/features | grep -q '<div id="root">'   # a page of the single-page application
+          curl -fsS http://127.0.0.1:8080/api/v1/projects > /dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/no-such); test "$code" = 404
+          curl -fsSI http://127.0.0.1:8080/ | grep -qi '^x-frame-options: DENY'
+      - name: The metrics are on their own port
+        run: |
+          curl -fsS http://127.0.0.1:9090/metrics | grep -q 'mip_build_info{version="ci"}'
+          # not on the port of the load balancer (an `! pipeline` would not stop the step under `bash -e`)
+          if curl -fsS http://127.0.0.1:8080/metrics | grep -q mip_http_requests_total; then
+            echo "the metrics are served on the port of the load balancer"; exit 1
+          fi
+      - name: The demo is built in it (clones, scanning, an analysis, tests) with the file system read-only
+        run: |
+          for i in $(seq 1 90); do
+            state=$(curl -fsS http://127.0.0.1:8080/api/v1/demo)
+            echo "$state" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d["project_id"] and not d["loading"] else 1)' && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/api/v1/projects | python3 -c '
+          import json, sys
+          projects = json.load(sys.stdin)
+          assert projects, "the demo project was not made"
+          assert projects[0]["last_analysis_status"] == "COMPLETED", projects[0]
+          print("demo project:", projects[0]["name"], projects[0]["last_analysis_status"])
+          '
+      - name: Every line of its log is JSON and none is an error
+        run: |
+          docker logs mip > mip.log 2>&1
+          python3 -c '
+          import json, sys
+          bad, errors = [], []
+          for line in open("mip.log", encoding="utf-8"):
+              line = line.strip()
+              if not line:
+                  continue
+              try:
+                  record = json.loads(line)
+              except ValueError:
+                  bad.append(line)
+                  continue
+              if record.get("level") in ("ERROR", "CRITICAL"):
+                  errors.append(line)
+          print(len(bad), "lines that are not JSON,", len(errors), "errors")
+          for line in (bad + errors)[:10]:
+              print(line)
+          sys.exit(1 if bad or errors else 0)
+          '
+      - name: Its log, when something went wrong
+        if: failure()
+        run: docker logs mip 2>&1 | tail -n 120
+      - name: Stop it
+        if: always()
+        run: docker rm -f mip
+
+  scripts:
+    name: Release scripts (unittest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest discover -s scripts/tests
 
   frontend:
     name: Frontend (typecheck + build)
@@ -40,13 +175,59 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+      # Spacing, type sizes and radii from the tokens only: a px value fails the build. A value no token fits (a hairline,
+      # a pill shape) says why on its line with a stylelint-disable-line comment.
+      - run: npm run lint:css
+      # A page takes its tones from STATES in labels.ts: no tone maps or colours of its own in src/pages.
+      - run: npm run lint:design
+
+  # Every screen on the demo project, compared with the reference screenshots in frontend/e2e/screens.spec.ts-snapshots.
+  # Those are kept per operating system; a Linux one that is not in the repository yet is written here and passes, and the
+  # artifact holds it, to be committed.
+  screens:
+    name: Frontend (screens)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      MIP_PYTHON: python
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r ../backend/requirements.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:screens -- --update-snapshots=missing
+      - name: The screenshots and the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: |
+            frontend/e2e/screens.spec.ts-snapshots/
+            frontend/.screens/report/
+            frontend/.screens/results/
+          if-no-files-found: ignore

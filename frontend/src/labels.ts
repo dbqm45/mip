@@ -1,24 +1,268 @@
-// Polish labels for API enums.
+// English labels for API enums.
+import type { IconName } from './components/icons';
 
-export const STATUS_LABEL: Record<string, string> = {
-  NOT_STARTED: 'Nieprzeniesione',
-  IDENTIFIED: 'Zidentyfikowane',
-  PARTIALLY_MIGRATED: 'Częściowo',
-  IMPLEMENTED: 'Zaimplementowane',
-  FUNCTIONALLY_VERIFIED: 'Zweryfikowane',
-  DIFFERENT_BY_DESIGN: 'Świadoma różnica',
-  REQUIRES_REVIEW: 'Do przeglądu',
-};
+/**
+ * One name for one thing (the glossary of docs/design/02-system.html, section 11). A page uses these words, never a
+ * synonym (the glossary lists the words these replace).
+ */
+export const TERMS = {
+  /** a feature of B with nothing like it in A: the relation of a mapping, and the start of a gap's title */
+  noEquivalent: 'No equivalent',
+  /** the migration status of a feature of B with nothing in A */
+  notMigrated: 'Not migrated',
+  /** a difference people decided to keep: a state of a feature, a mapping, a gap or a requirement */
+  intentionalDifference: 'Intentional difference',
+  /** the action that records it */
+  markIntentional: 'Mark as intentional difference',
+  /** the business area a feature belongs to ("Category" is only the kind of a gap) */
+  area: 'Area',
+  noArea: 'No area',
+} as const;
 
-export const STATUS_HINT: Record<string, string> = {
-  NOT_STARTED: 'Nie znaleziono implementacji w A',
-  IDENTIFIED: 'Funkcjonalność wykryta i opisana',
-  PARTIALLY_MIGRATED: 'Część zakresu istnieje w A',
-  IMPLEMENTED: 'Implementacja istnieje, brak dowodu z testów',
-  FUNCTIONALLY_VERIFIED: 'Pozytywny wynik testów na analizowanym snapshotcie A',
-  DIFFERENT_BY_DESIGN: 'Różnica zaakceptowana przez człowieka',
-  REQUIRES_REVIEW: 'Niepewne mapowanie — wymaga decyzji człowieka',
-};
+/** Where a feature works now, in Compare and Architecture (PresenceLegend): here, not here, partly, only on one side. */
+export type Presence = 'on' | 'off' | 'partial' | 'plain';
+
+/** The colour family of a state: done, in progress, needs a person, wrong, neutral, made by AI. */
+export type Tone = 'ok' | 'pr' | 'wa' | 'bad' | 'neu' | 'ai';
+
+export interface StateSpec {
+  label: string;
+  tone: Tone;
+  icon: IconName;
+  hint?: string;
+  /** the icon turns: the state is still moving */
+  spin?: boolean;
+  /** colour of the state in a chart (a stacked bar) */
+  color?: string;
+}
+
+/**
+ * Every state the interface shows, in one place: for each kind (what is in that state) and each value its word, tone
+ * and icon. A state is always shown as icon + word (`Pill`); a page never chooses colours of its own.
+ */
+export const STATES = {
+  /** migration status of a feature of B */
+  status: {
+    FUNCTIONALLY_VERIFIED: { label: 'Verified', tone: 'ok', icon: 'checkDouble', color: '#15803d', hint: 'Tests passed on the analysed snapshot of A' },
+    IMPLEMENTED: { label: 'Implemented', tone: 'ok', icon: 'check', color: '#62c08a', hint: 'Implementation exists, no test evidence' },
+    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash', color: '#a1a1aa', hint: 'A difference people decided to keep' },
+    PARTIALLY_MIGRATED: { label: 'Partial', tone: 'pr', icon: 'progress', color: '#1d4ed8', hint: 'Part of the scope exists in A' },
+    REQUIRES_REVIEW: { label: 'To review', tone: 'wa', icon: 'wait', color: '#e0a526', hint: 'Uncertain mapping — needs a human decision' },
+    NOT_STARTED: { label: TERMS.notMigrated, tone: 'bad', icon: 'cross', color: '#d1453b', hint: 'No implementation found in A' },
+    IDENTIFIED: { label: 'Identified', tone: 'neu', icon: 'dash', color: '#c9c9d1', hint: 'Feature discovered and described' },
+  },
+  /** an analysis, a scan or a test run */
+  run: {
+    QUEUED: { label: 'Queued', tone: 'pr', icon: 'wait' },
+    RUNNING: { label: 'Running', tone: 'pr', icon: 'progress', spin: true },
+    COMPLETED: { label: 'Completed', tone: 'ok', icon: 'check' },
+    PASSED: { label: 'Passed', tone: 'ok', icon: 'check' },
+    FAILED: { label: 'Failed', tone: 'bad', icon: 'cross' },
+    ERROR: { label: 'Execution error', tone: 'wa', icon: 'alert' },
+  },
+  /** a step of the assessment workflow */
+  step: {
+    NOT_STARTED: { label: 'Not started', tone: 'neu', icon: 'dash' },
+    IN_PROGRESS: { label: 'In progress', tone: 'pr', icon: 'progress', spin: true },
+    COMPLETED: { label: 'Completed', tone: 'ok', icon: 'check' },
+    NEEDS_REVIEW: { label: 'Needs review', tone: 'wa', icon: 'wait' },
+    BLOCKED: { label: 'Blocked', tone: 'wa', icon: 'alert' },
+    FAILED: { label: 'Failed', tone: 'bad', icon: 'cross' },
+    SKIPPED: { label: 'Skipped', tone: 'neu', icon: 'dash' },
+  },
+  /** a readiness criterion */
+  criterion: {
+    MET: { label: 'Met', tone: 'ok', icon: 'check' },
+    NOT_MET: { label: 'Not met', tone: 'bad', icon: 'cross' },
+    UNKNOWN: { label: 'Unknown', tone: 'wa', icon: 'wait' },
+  },
+  /** the readiness of the whole migration */
+  verdict: {
+    READY: { label: 'Ready', tone: 'ok', icon: 'check', hint: 'Every criterion is met on the latest analysis.' },
+    NOT_READY: { label: 'Not ready', tone: 'bad', icon: 'cross', hint: 'At least one criterion is not met.' },
+    UNDETERMINED: { label: 'Undetermined', tone: 'wa', icon: 'wait', hint: 'Nothing fails, but some criteria are still unknown.' },
+  },
+  /** can one feature move to the target (derived by the server; the colour is the one of its bar on the exit plan) */
+  featureVerdict: {
+    READY: { label: 'Can move', tone: 'ok', icon: 'check', color: '#15803d', hint: 'The target does the same, a person approved the requirement and nothing is open' },
+    NEEDS_WORK: { label: 'Needs assessment', tone: 'wa', icon: 'wait', color: '#e0a526', hint: 'Something is missing, or it waits for an answer' },
+    BLOCKED: { label: 'Blocked', tone: 'bad', icon: 'alert', color: '#d1453b', hint: 'A person recorded that the work cannot go on' },
+    UNKNOWN: { label: 'Not known', tone: 'wa', icon: 'search', color: '#c9c9d1', hint: 'Too little is known to say. This is an answer, not an error' },
+    OUT_OF_SCOPE: { label: 'Out of scope', tone: 'neu', icon: 'dash', color: '#a1a1aa', hint: 'Left out on purpose, with a reason' },
+  },
+  /** does a feature stop the source application from being switched off */
+  sunsetBlocker: {
+    YES: { label: 'Stops the switch-off', tone: 'bad', icon: 'alert', hint: 'The source application cannot be switched off until this is done' },
+    NO: { label: 'Does not stop it', tone: 'ok', icon: 'check', hint: 'The source application can be switched off without it' },
+    UNKNOWN: { label: 'Not answered', tone: 'wa', icon: 'wait', hint: 'Nobody has said yet; until then it counts as a threat to the deadline' },
+  },
+  /** how sure we are who owns a feature */
+  ownerCertainty: {
+    CONFIRMED: { label: 'Owner confirmed', tone: 'ok', icon: 'check' },
+    PROBABLE: { label: 'Owner probable', tone: 'wa', icon: 'wait', hint: 'A guess, for example "Sparks?" in a table' },
+    UNKNOWN: { label: 'No owner named', tone: 'neu', icon: 'dash' },
+  },
+  /** how sure the person who declared something was */
+  certainty: {
+    STATED: { label: 'Stated', tone: 'ok', icon: 'check', hint: 'Somebody who knows said so' },
+    ASSUMED: { label: 'Assumed', tone: 'wa', icon: 'wait', hint: 'A reasonable guess' },
+    UNVERIFIED: { label: 'Unverified', tone: 'neu', icon: 'dash', hint: 'A lead nobody has checked: shown, and it holds nothing back' },
+  },
+  /** what a feature waits for that a person declared */
+  prerequisite: {
+    OPEN: { label: 'Open', tone: 'wa', icon: 'wait' },
+    DONE: { label: 'Done', tone: 'ok', icon: 'check' },
+    DROPPED: { label: 'Dropped', tone: 'neu', icon: 'dash' },
+  },
+  /** a question put to a person or team */
+  question: {
+    OPEN: { label: 'Open', tone: 'wa', icon: 'wait' },
+    ANSWERED: { label: 'Answered', tone: 'ok', icon: 'check' },
+    DROPPED: { label: 'Dropped', tone: 'neu', icon: 'dash' },
+  },
+  /** how bad a gap is */
+  severity: {
+    CRITICAL: { label: 'Critical', tone: 'bad', icon: 'alert' },
+    HIGH: { label: 'High', tone: 'bad', icon: 'gaps' },
+    MEDIUM: { label: 'Medium', tone: 'wa', icon: 'gaps' },
+    LOW: { label: 'Low', tone: 'neu', icon: 'dash' },
+  },
+  /** where a gap is */
+  gap: {
+    OPEN: { label: 'Open', tone: 'neu', icon: 'dash' },
+    IN_PROGRESS: { label: 'In progress', tone: 'pr', icon: 'progress' },
+    RESOLVED: { label: 'Resolved', tone: 'ok', icon: 'check' },
+    ACCEPTED: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
+  },
+  /** a task of the migration backlog */
+  rec: {
+    PROPOSED: { label: 'Proposed', tone: 'neu', icon: 'dash' },
+    APPROVED: { label: 'Approved', tone: 'ok', icon: 'check' },
+    IN_PROGRESS: { label: 'In progress', tone: 'pr', icon: 'progress' },
+    DONE: { label: 'Done', tone: 'ok', icon: 'checkDouble' },
+    REJECTED: { label: 'Rejected', tone: 'bad', icon: 'cross' },
+  },
+  /** the review of a mapping */
+  /** how far a line "this feature of B is that feature of A" can be trusted */
+  edge: {
+    CONFIRMED: { label: 'Confirmed', tone: 'ok', icon: 'check', hint: 'A person decided on this mapping.' },
+    INFERRED: { label: 'Inferred', tone: 'neu', icon: 'dash', hint: 'The tool proposes it; nobody has decided and nothing argues with it.' },
+    CONFLICTING: { label: 'Conflicting', tone: 'bad', icon: 'alert', hint: 'Rejected, sent back because its targets changed, or the code shows heavy differences.' },
+  },
+  review: {
+    PENDING: { label: 'Awaiting decision', tone: 'wa', icon: 'wait' },
+    ACCEPTED: { label: 'Accepted', tone: 'ok', icon: 'check' },
+    REJECTED: { label: 'Rejected', tone: 'bad', icon: 'cross' },
+    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
+    NEEDS_REVIEW: { label: 'Needs analysis', tone: 'wa', icon: 'wait' },
+    NOT_REQUIRED: { label: 'No review needed', tone: 'neu', icon: 'dash' },
+  },
+  /** what the tool proposes about a requirement */
+  outcome: {
+    EQUIVALENT: { label: 'Equivalent', tone: 'ok', icon: 'check' },
+    EQUIVALENT_WITH_APPROVED_DEVIATIONS: { label: 'Equivalent with approved deviations', tone: 'ok', icon: 'check' },
+    PARTIAL: { label: 'Partial', tone: 'pr', icon: 'progress' },
+    NOT_EQUIVALENT: { label: 'Not equivalent', tone: 'bad', icon: 'cross' },
+    UNDETERMINED: { label: 'Undetermined', tone: 'wa', icon: 'wait' },
+  },
+  /** where a migration requirement is in its life */
+  requirement: {
+    DRAFT: { label: 'Draft (proposal)', tone: 'neu', icon: 'dash' },
+    APPROVED: { label: 'Approved', tone: 'ok', icon: 'check' },
+    SATISFIED: { label: 'Satisfied', tone: 'ok', icon: 'checkDouble' },
+    NEEDS_REVIEW: { label: 'Needs review', tone: 'wa', icon: 'wait' },
+    WITHDRAWN: { label: 'Withdrawn', tone: 'neu', icon: 'dash' },
+    CLOSED: { label: 'Closed', tone: 'neu', icon: 'check' },
+  },
+  /** how far the target meets a requirement (derived, never set by hand) */
+  requirementStatus: {
+    IDENTIFIED: { label: 'Not required yet', tone: 'neu', icon: 'dash' },
+    REQUIRED: { label: 'Required', tone: 'neu', icon: 'dash' },
+    IN_PROGRESS: { label: 'In progress', tone: 'pr', icon: 'progress' },
+    IMPLEMENTED: { label: 'Implemented', tone: 'ok', icon: 'check' },
+    VERIFIED: { label: 'Verified', tone: 'ok', icon: 'checkDouble' },
+    ACCEPTED: { label: 'Accepted', tone: 'ok', icon: 'check' },
+    BLOCKED: { label: 'Blocked', tone: 'bad', icon: 'alert' },
+  },
+  /** a decision a person took (on a mapping or a requirement), as a state on the timeline */
+  decision: {
+    ACCEPT_MAPPING: { label: 'Mapping accepted', tone: 'ok', icon: 'check' },
+    REJECT_MAPPING: { label: 'Mapping rejected', tone: 'bad', icon: 'cross' },
+    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
+    NEEDS_REVIEW: { label: 'Sent back for analysis', tone: 'wa', icon: 'wait' },
+    APPROVE_REQUIREMENT: { label: 'Requirement approved', tone: 'ok', icon: 'check' },
+    WITHDRAW_REQUIREMENT: { label: 'Requirement withdrawn', tone: 'neu', icon: 'dash' },
+    ACCEPT_ASSESSMENT: { label: 'Assessment accepted', tone: 'ok', icon: 'checkDouble' },
+    ACCEPT_DEVIATION: { label: 'Deviation accepted', tone: 'ok', icon: 'check' },
+    RETIRE_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
+    BLOCK: { label: 'Requirement blocked', tone: 'bad', icon: 'alert' },
+    UNBLOCK: { label: 'Requirement unblocked', tone: 'neu', icon: 'dash' },
+    REOPEN: { label: 'Requirement reopened', tone: 'wa', icon: 'wait' },
+    MARK_OUT_OF_SCOPE: { label: 'Left out of scope', tone: 'neu', icon: 'dash' },
+    MARK_IN_SCOPE: { label: 'Back in scope', tone: 'neu', icon: 'dash' },
+    SET_SUNSET_BLOCKER: { label: 'Sunset blocker answered', tone: 'neu', icon: 'check' },
+    SET_OWNER: { label: 'Owner set', tone: 'neu', icon: 'check' },
+    QUESTION_ASKED: { label: 'Question asked', tone: 'wa', icon: 'wait' },
+    QUESTION_ANSWERED: { label: 'Question answered', tone: 'ok', icon: 'check' },
+    QUESTION_DROPPED: { label: 'Question dropped', tone: 'neu', icon: 'dash' },
+    ASSESSMENT_RECORDED: { label: 'Assessment recorded by a person', tone: 'ok', icon: 'check' },
+    VARIANT_ADDED: { label: 'Variant added', tone: 'neu', icon: 'dash' },
+    VARIANT_ASSESSED: { label: 'Variant judged by a person', tone: 'ok', icon: 'check' },
+    VARIANT_REMOVED: { label: 'Variant removed', tone: 'neu', icon: 'dash' },
+    FEATURE_EDITED: { label: 'Feature corrected', tone: 'neu', icon: 'check' },
+    USAGE_RECORDED: { label: 'Usage of the feature recorded', tone: 'neu', icon: 'check' },
+    USER_ADDED: { label: 'Users of the feature added', tone: 'neu', icon: 'check' },
+    USER_CHANGED: { label: 'Users of the feature changed', tone: 'neu', icon: 'check' },
+    USER_REMOVED: { label: 'Users of the feature removed', tone: 'neu', icon: 'dash' },
+    PREREQUISITE_ADDED: { label: 'Prerequisite added', tone: 'wa', icon: 'wait' },
+    PREREQUISITE_DONE: { label: 'Prerequisite done', tone: 'ok', icon: 'check' },
+    PREREQUISITE_DROPPED: { label: 'Prerequisite dropped', tone: 'neu', icon: 'dash' },
+  },
+  /** why something is in the decision queue */
+  queue: {
+    changed: { label: 'Changed since accepted', tone: 'wa', icon: 'alert' },
+    gone: { label: 'No longer matching', tone: 'wa', icon: 'alert' },
+    mapping: { label: 'Mapping to review', tone: 'wa', icon: 'wait' },
+    approve: { label: 'Requirement to approve', tone: 'neu', icon: 'dash' },
+    accept: { label: 'Assessment to accept', tone: 'neu', icon: 'dash' },
+    blocked: { label: 'Blocked', tone: 'bad', icon: 'alert' },
+    question: { label: 'Open question', tone: 'wa', icon: 'wait' },
+  },
+  /** the priority of a backlog task */
+  priority: {
+    P1: { label: 'P1', tone: 'bad', icon: 'alert' },
+    P2: { label: 'P2', tone: 'wa', icon: 'gaps' },
+    P3: { label: 'P3', tone: 'neu', icon: 'dash' },
+  },
+  /** the kind of an event on the Timeline ("ai" is the accent colour there, also for a person's decision) */
+  event: {
+    analysis: { label: 'Analysis', tone: 'pr', icon: 'history' },
+    decision: { label: 'Decision', tone: 'ai', icon: 'check' },
+    attestation: { label: 'Readiness', tone: 'ok', icon: 'flag' },
+    change: { label: 'Code change', tone: 'wa', icon: 'repo' },
+  },
+  /** a row of the reference list, found in the code or not */
+  reference: {
+    FOUND: { label: 'Found', tone: 'ok', icon: 'check' },
+    NOT_FOUND: { label: 'Not found', tone: 'bad', icon: 'cross' },
+  },
+} satisfies Record<string, Record<string, StateSpec>>;
+
+export type StateKind = keyof typeof STATES;
+
+/** The state of `value`, or a neutral one with the value as its word when the registry does not know it. */
+export function stateOf(kind: StateKind, value: string): StateSpec {
+  return (STATES[kind] as Record<string, StateSpec>)[value] ?? { label: value, tone: 'neu', icon: 'dash' };
+}
+
+const labelsOf = (kind: StateKind): Record<string, string> =>
+  Object.fromEntries(Object.entries(STATES[kind]).map(([k, s]) => [k, (s as StateSpec).label]));
+
+export const STATUS_LABEL = labelsOf('status');
+
+export const STATUS_HINT: Record<string, string> = Object.fromEntries(
+  Object.entries(STATES.status).map(([k, s]) => [k, s.hint]),
+);
 
 // Order used for stacked bars and legends: from done to not done.
 export const STATUS_ORDER = [
@@ -28,22 +272,22 @@ export const STATUS_ORDER = [
 export const DIMENSIONS = ['API', 'BACKEND', 'FRONTEND', 'DATA', 'INTEGRATION', 'SECURITY', 'TESTING'] as const;
 
 export const DIMENSION_LABEL: Record<string, string> = {
-  FUNCTIONAL: 'Funkcjonalność',
+  FUNCTIONAL: 'Functionality',
   BACKEND: 'Backend',
   API: 'API',
   FRONTEND: 'Frontend',
-  DATA: 'Dane',
-  INTEGRATION: 'Integracje',
-  SECURITY: 'Bezpieczeństwo',
-  CONFIGURATION: 'Konfiguracja',
-  TESTING: 'Testy',
+  DATA: 'Data',
+  INTEGRATION: 'Integrations',
+  SECURITY: 'Security',
+  CONFIGURATION: 'Configuration',
+  TESTING: 'Tests',
 };
 
 export const COVERAGE_LABEL: Record<string, string> = {
-  FULL: 'pełne pokrycie',
-  PARTIAL: 'częściowe pokrycie',
-  NONE: 'brak w A',
-  NOT_APPLICABLE: 'nie dotyczy',
+  FULL: 'Full coverage',
+  PARTIAL: 'Partial coverage',
+  NONE: 'Missing in A',
+  NOT_APPLICABLE: 'Not applicable',
 };
 
 export const RELATION_LABEL: Record<string, string> = {
@@ -51,53 +295,78 @@ export const RELATION_LABEL: Record<string, string> = {
   ONE_TO_MANY: '1 : N',
   MANY_TO_ONE: 'N : 1',
   MANY_TO_MANY: 'N : M',
-  NO_EQUIVALENT: 'brak odpowiednika',
+  NO_EQUIVALENT: TERMS.noEquivalent,
 };
 
-export const REVIEW_LABEL: Record<string, string> = {
-  PENDING: 'Czeka na decyzję',
-  ACCEPTED: 'Zaakceptowane',
-  REJECTED: 'Odrzucone',
-  DIFFERENT_BY_DESIGN: 'Świadoma różnica',
-  NEEDS_REVIEW: 'Wymaga analizy',
-  NOT_REQUIRED: 'Bez przeglądu',
-};
+export const REVIEW_LABEL = labelsOf('review');
 
 export const DECISION_LABEL: Record<string, string> = {
-  ACCEPT_MAPPING: 'Akceptuj mapowanie',
-  REJECT_MAPPING: 'Odrzuć mapowanie',
-  DIFFERENT_BY_DESIGN: 'Świadoma różnica',
-  NEEDS_REVIEW: 'Wymaga analizy',
+  ACCEPT_MAPPING: 'Accept mapping',
+  REJECT_MAPPING: 'Reject mapping',
+  DIFFERENT_BY_DESIGN: TERMS.markIntentional,
+  NEEDS_REVIEW: 'Needs analysis',
 };
 
-export const SEVERITY_LABEL: Record<string, string> = { CRITICAL: 'Krytyczna', HIGH: 'Wysoka', MEDIUM: 'Średnia', LOW: 'Niska' };
-export const GAP_STATUS_LABEL: Record<string, string> = {
-  OPEN: 'Otwarta', IN_PROGRESS: 'W realizacji', RESOLVED: 'Rozwiązana', ACCEPTED: 'Zaakceptowana różnica',
+export const TRANSFORMATION_LABEL: Record<string, string> = {
+  DIRECT_REPLACEMENT: 'Direct replacement',
+  REIMPLEMENTATION: 'Reimplementation',
+  ENHANCEMENT: 'Enhancement',
+  FUNCTIONAL_TRANSFORMATION: 'Functional transformation',
+  RETIRED_BY_DESIGN: TERMS.intentionalDifference,
 };
-export const REC_STATUS_LABEL: Record<string, string> = {
-  PROPOSED: 'Zaproponowana', APPROVED: 'Zatwierdzona', IN_PROGRESS: 'W realizacji', DONE: 'Zrobiona', REJECTED: 'Odrzucona',
+export const TRANSFORMATION_HINT: Record<string, string> = {
+  DIRECT_REPLACEMENT: 'Same function, same behaviour',
+  REIMPLEMENTATION: 'Same business capability, different implementation',
+  ENHANCEMENT: 'Existing scope kept, new capabilities added',
+  FUNCTIONAL_TRANSFORMATION: 'Process changed, simplified, merged or split',
+  RETIRED_BY_DESIGN: 'Deliberately dropped, approved by a person',
 };
-export const RUN_STATUS_LABEL: Record<string, string> = {
-  QUEUED: 'W kolejce', RUNNING: 'W toku', COMPLETED: 'Zakończona', FAILED: 'Błąd',
-  PASSED: 'Zaliczona', ERROR: 'Błąd wykonania',
+export const REQUIREMENT_STATUS_LABEL = labelsOf('requirementStatus');
+export const REQUIREMENT_STATE_LABEL = labelsOf('requirement');
+export const OUTCOME_LABEL = labelsOf('outcome');
+export const REQUIREMENT_DECISION_LABEL: Record<string, string> = {
+  APPROVE_REQUIREMENT: 'Approve requirement', WITHDRAW_REQUIREMENT: 'Withdraw requirement',
+  ACCEPT_ASSESSMENT: 'Accept assessment', ACCEPT_DEVIATION: 'Accept deviation', RETIRE_BY_DESIGN: TERMS.markIntentional,
+  BLOCK: 'Block', UNBLOCK: 'Unblock', REOPEN: 'Reopen',
+  MARK_OUT_OF_SCOPE: 'Leave out of scope', MARK_IN_SCOPE: 'Bring back into scope',
+  SET_SUNSET_BLOCKER: 'Answer sunset blocker', SET_OWNER: 'Set owner',
+  QUESTION_ASKED: 'Question asked', QUESTION_ANSWERED: 'Question answered', QUESTION_DROPPED: 'Question dropped',
+  ASSESSMENT_RECORDED: 'Assessment recorded by a person',
+  VARIANT_ADDED: 'Variant added', VARIANT_ASSESSED: 'Variant judged by a person', VARIANT_REMOVED: 'Variant removed',
+  FEATURE_EDITED: 'Feature corrected',
+  USAGE_RECORDED: 'Usage of the feature recorded',
+  USER_ADDED: 'Users of the feature added', USER_CHANGED: 'Users of the feature changed', USER_REMOVED: 'Users of the feature removed',
+  PREREQUISITE_ADDED: 'Prerequisite added', PREREQUISITE_DONE: 'Prerequisite done', PREREQUISITE_DROPPED: 'Prerequisite dropped',
 };
-export const TEST_RESULT_LABEL: Record<string, string> = {
-  QUEUED: 'W kolejce', RUNNING: 'W toku', PASSED: 'Zaliczona', FAILED: 'Niezaliczona', ERROR: 'Błąd wykonania',
-};
+/** The order of the verdicts in a bar and a legend: from what can move to what is not known. */
+export const VERDICT_ORDER = ['READY', 'NEEDS_WORK', 'BLOCKED', 'UNKNOWN'] as const;
+
+export const SEVERITY_LABEL = labelsOf('severity');
+export const GAP_STATUS_LABEL = labelsOf('gap');
+export const REC_STATUS_LABEL = labelsOf('rec');
+export const RUN_STATUS_LABEL = labelsOf('run');
+/** the results a test run can have (the run states without Completed) */
+export const TEST_RESULT_LABEL: Record<string, string> = Object.fromEntries(
+  Object.entries(RUN_STATUS_LABEL).filter(([k]) => k !== 'COMPLETED'),
+);
 export const AGENT_LABEL: Record<string, string> = {
-  architecture_discovery: 'Architektura',
-  feature_discovery: 'Odkrywanie funkcjonalności',
-  semantic_mapping: 'Mapowanie semantyczne',
-  gap_analysis: 'Analiza luk',
-  recommendation: 'Rekomendacje',
+  architecture_discovery: 'Architecture',
+  feature_discovery: 'Feature discovery',
+  semantic_mapping: 'Semantic mapping',
+  gap_analysis: 'Gap analysis',
+  recommendation: 'Recommendations',
 };
 
 export const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 
 export const fmtDate = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  s ? new Date(s).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 
-export const fmtUsd = (v: number | null | undefined) => {
+/** A day (a deadline), without a time. Written in UTC, as the server keeps it. */
+export const fmtDay = (s: string | null | undefined) =>
+  s ? new Date(`${s}T00:00:00Z`).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : '—';
+
+export const fmtUsd =(v: number | null | undefined) => {
   if (v == null) return '—';
   if (v === 0) return '$0';
   if (v < 0.01) return `$${v.toFixed(4)}`;
@@ -106,8 +375,8 @@ export const fmtUsd = (v: number | null | undefined) => {
 
 export const fmtTokens = (n: number | null | undefined) => {
   if (n == null) return '—';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} mln`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)} tys.`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
   return String(n);
 };
 

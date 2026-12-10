@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "declaration-property-value-disallowed-list": [
+      {
+        "/^(gap|row-gap|column-gap|padding(-.+)?|border-radius|border-(top|bottom)-(left|right)-radius|font-size)$/": ["/(^|[^\\w.-])\\d*\\.?\\d+px/"]
+      },
+      {
+        "message": "Use a token (--s-*, --t-*, --r-*) instead of a px value: the tokens are at the top of styles.css"
+      }
+    ]
+  }
+}

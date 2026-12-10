@@ -8,3 +8,7 @@ backend/.mip-work/
 .pytest_cache/
 .env
 backend/mip-demo.db*
+backend/mip-dev.db*
+todo
+frontend/.screens/
+.idea/

@@ -9,7 +9,10 @@ from ..models import AnalysisRun, Feature, FeatureMapping, MappingTarget
 from .base import AgentContext
 from .contracts import MappingProposal
 from ..config import settings
+from . import llm
 from .llm import feature_files
+from .. import metrics
+from ..services import ai_register
 from .pricing import USAGE_KEYS, cost_usd, total_tokens
 from .vocabulary import SynonymIndex, operation_similarity, singular, split_tokens
 
@@ -99,7 +102,7 @@ def _candidate_score(src: Feature, tgt: Feature, syn: SynonymIndex) -> tuple[flo
         else:
             return 0.0, ""
     score = round(0.6 * rs + 0.4 * os_, 3)
-    how = "identyczny zasób" if rs == 1.0 else "synonim zasobu (wymaga potwierdzenia)"
+    how = "identical resource" if rs == 1.0 else "resource synonym (needs confirmation)"
     reason = (f"{how}: {sc.get('resource')} ↔ {tc.get('resource')}; "
               f"operacja {sc.get('operation')} ↔ {tc.get('operation')}")
     return score, reason
@@ -126,12 +129,12 @@ def _heuristic_proposal(src: Feature, cands, syn: SynonymIndex, scope: set[str])
     full_ratio = (sum(v == Coverage.FULL for v in applicable) / len(applicable)) if applicable else 0
     if not cands:
         relation, confidence = RelationType.NO_EQUIVALENT, 0.75
-        rationale = "Nie znaleziono w aplikacji A funkcjonalności o zgodnej odpowiedzialności biznesowej."
+        rationale = "No feature with a matching business responsibility was found in application A."
     else:
         relation = RelationType.ONE_TO_ONE if len(cands) == 1 else RelationType.ONE_TO_MANY
         confidence = round(cands[0][1] * (0.85 + 0.15 * full_ratio), 2)
         rationale = " | ".join(f"{c[0].name}: {c[2]}" for c in cands)
-    synonym_based = any(c[1] < 1.0 and "synonim" in c[2] for c in cands)
+    synonym_based = any(c[1] < 1.0 and "synonym" in c[2] for c in cands)
     review = relation != RelationType.NO_EQUIVALENT and (confidence < REVIEW_THRESHOLD or synonym_based)
     return {
         "source_feature_id": src.id,
@@ -223,7 +226,7 @@ def _llm_proposal(ctx: AgentContext, src: Feature, pool: list[Feature], res, heu
 
     rationale = j.rationale
     if j.missing_information:
-        rationale += " | Brakujące informacje: " + "; ".join(j.missing_information)
+        rationale += " | Missing information: " + "; ".join(j.missing_information)
     return {
         "source_feature_id": src.id,
         "relation_type": relation,
@@ -239,6 +242,14 @@ def _llm_proposal(ctx: AgentContext, src: Feature, pool: list[Feature], res, heu
         "method": "llm",
         "findings": findings,
     }
+
+
+def _tokens_and_cost(res) -> tuple[tuple[int, int], float | None]:
+    """(input tokens, output tokens) of a request and what it cost; nothing was billed when no answer came back."""
+    if res is None or not res.usage:
+        return (0, 0), (0.0 if res is not None else None)
+    u = {k: res.usage.get(k, 0) for k in USAGE_KEYS}
+    return (u.get("input_tokens", 0), u.get("output_tokens", 0)), cost_usd(res.model, u)
 
 
 def llm_usage_summary(judge, usages, calls: int, errors: list[str]) -> dict:
@@ -278,6 +289,7 @@ def map_features(
     heur = {src.id: _heuristic_candidates(src, targets, syn) for src in sources}
 
     llm_results: dict = {}
+    answered: dict = {}  # answers taken from earlier records instead of a new request
     pools: dict[str, list[Feature]] = {}
     if judge is not None:
         jobs = []
@@ -288,7 +300,20 @@ def map_features(
             pools[src.id] = pool
             dims = [d.value for d in _dimension_coverage(src, pool, syn, scope) if d != Dimension.FUNCTIONAL]
             jobs.append((_payload(src), [_payload(t) for t in pool], dims or ["BACKEND"]))
-        llm_results = judge.judge_many(jobs)
+        # A request that was made before, with the same text, is not made again (and not paid for again): its answer is taken from the
+        # record. Only a real model: the demo one is free.
+        if judge.model != llm.DEMO_MODEL:
+            for job in jobs:
+                hit = ai_register.find_answer(ctx.db, analysis.project_id, ai_register.digest(llm.render_request(*job)), llm.LLM_PROMPT_VERSION)
+                if hit is not None:
+                    answered[job[0]["id"]] = llm.JudgeResult(source_id=job[0]["id"], judgement=llm.MappingJudgement.model_validate(hit.response),
+                                                             model=hit.model, reused_from=hit.id)
+        llm_results = {**judge.judge_many([j for j in jobs if j[0]["id"] not in answered]), **answered}
+        # what was sent, and what it cost, written down (todo #12): the audit, and the account of the month
+        ai_register.record(
+            ctx.db, project_id=analysis.project_id, run_id=analysis.id, provider="demo" if judge.model == llm.DEMO_MODEL else "anthropic",
+            model=judge.model, prompt_version=llm.LLM_PROMPT_VERSION, jobs=jobs, results=llm_results, render=llm.render_request,
+            files_of=llm.feature_files, usage_of=lambda r: _tokens_and_cost(r))
 
     proposals: list[dict] = []
     llm_errors: list[str] = []
@@ -306,7 +331,7 @@ def map_features(
         if res is not None:  # the model was asked but failed: keep the heuristic result, flag for review
             p["method"] = "heuristic_fallback"
             p["human_review_required"] = p["relation_type"] != RelationType.NO_EQUIVALENT or bool(pools.get(src.id))
-            p["rationale"] += f" | Analiza LLM niedostępna: {res.error}"
+            p["rationale"] += f" | LLM analysis unavailable: {res.error}"
             llm_errors.append(res.error or "?")
         proposals.append(p)
 
@@ -354,6 +379,8 @@ def map_features(
         "methods": dict(Counter(m.method for m in mappings)),
     }
     if judge is not None:
-        summary["llm"] = llm_usage_summary(judge, usage_by_source.values(), len(llm_results), llm_errors)
+        summary["llm"] = llm_usage_summary(judge, usage_by_source.values(), len(llm_results) - len(answered), llm_errors)
+        summary["llm"]["reused"] = len(answered)  # answers taken from earlier records: nothing was sent for them
+        metrics.record_llm(summary["llm"])
     ctx.run.output_summary = summary
     return mappings

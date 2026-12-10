@@ -1,0 +1,36 @@
+Domain,eBO functionality,Admin Portal equivalent,Priority,Owning backend team,Dependencies,Sunset Blocker,Notes
+Customers,Customer reimbursement report,No,Must have,Reimbusters,,,
+Companies,Company details tab,No,,Sparks / Embers?,,,
+Companies,Company pools tab,No,,Sparks / Embers?,,,
+Sites,Site list,Yes,,Sparks,SIM,,JDE and SIM are the source; not edited from EVA
+Sites,Site details,Yes,,Sparks,SIM,,
+Sites,Import and synchronize site data,Yes,,Sparks,"SIM, JDE",,
+Sites,Edit site data,Yes,,Sparks,SIM,,Discontinue: do not create or edit sites from scratch
+EVSE pools,Pool list,Yes,,Sparks?,,,
+EVSE pools,Pool details,Yes,,Sparks?,,,
+EVSE pools,Create a pool,Yes,,Sparks?,,,
+EVSE pools,Edit a pool,Yes,,Sparks?,,,To be planned for
+EVSE pools,Decommission a pool,Yes,,Sparks?,,,To be planned for; missing in EVA for all pool types
+EVSE pools,Pool status in the pool list,Yes,,Sparks?,,,Missing in EVA
+EVSE pools,Export the pool list,Yes,,Sparks,,,Missing in EVA
+EVSE pools,Restrictions on access to pools,Yes,,Worktrix,,,Worktrix scope
+EVSE pools,Roaming pools not mapped,Yes,,Neutrons,,,Discontinue: handled by Neutrons
+EVSE pools,Pool provisioning status,Yes,,Sparks / Worktrix / Reimbusters,,,Discontinue
+Charger manufacturer,Manufacturer list,Yes,,Sparks,,,
+Charger manufacturer,Create a manufacturer,No,Must have,Sparks,Driivz,,Check Driivz dependencies before editing
+Charger manufacturer,Modify a manufacturer,No,,Sparks,Driivz,,
+Charge model,Model list,No,,Sparks?,,,
+Charge model,Create a model,No,,Sparks?,Driivz,,Discontinue? Only relevant for sync with Driivz
+Charge model,Modify a model,No,,Sparks,Driivz,,
+Chargers after reverting,Charger list,Yes,Must have,Sparks?,,,
+Chargers after reverting,Charger details,Yes,Must have,Sparks?,,,
+Chargers after reverting,Charger connectors,Yes,Must have,Sparks?,,,
+Chargers after reverting,Charger status,Yes,Must have,Sparks?,,,
+Chargers after reverting,Create a charger,Transit only,Must have,Sparks?,,,Need input from Worktrix and Homekeepers
+Chargers after reverting,Modify a charger that is not synchronized,Transit only,Must have,Sparks?,,,Need input from Worktrix and Homekeepers
+Chargers after reverting,Sync a charger,Transit only,,Sparks?,,,Need input from Worktrix and Homekeepers
+Chargers after reverting,Modify a synchronized charger that is not provisioned,Transit only,,Worktrix,,,Need input from Worktrix and Homekeepers
+Chargers after reverting,Provision a charger,Transit only,,Sparks?,Driivz,,Need input from Worktrix and Homekeepers
+Chargers after reverting,Decommission a charger,Transit only,,Sparks?,Driivz,,
+EVSEs,EVSE details,Yes,,Sparks?,,,Discontinue dedicated view; grouped with chargers and connectors
+EVSEs,EVSE list,Yes,,Sparks?,,,Discontinue dedicated view; grouped with chargers and connectors

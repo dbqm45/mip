@@ -73,3 +73,7 @@ def recompute_project(db: Session, project_id: str) -> None:
     for f in targets:
         f.status = MigrationStatus.FUNCTIONALLY_VERIFIED if _passed_on(db, f.id, target_commits) else MigrationStatus.IDENTIFIED
     db.flush()
+    # Requirements and their assessments are derived from the statuses just computed.
+    from . import requirements
+
+    requirements.sync_requirements(db, project_id)

@@ -13,21 +13,22 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 import threading
 
 from sqlalchemy import select
 
 from .db import SessionLocal, init_db
 from .enums import AnalysisScope, AppRole, DecisionType, Dimension, GapStatus, JobStatus, RecommendationStatus, RepoKind
-from .models import AnalysisRun, Application, Feature, FeatureMapping, Gap, Project, Repository, VerificationRun
+from .models import AnalysisRun, Application, Feature, FeatureMapping, Project, Repository, VerificationRun
 from .schemas import RecommendationUpdate, ReviewRequest
 from .services import orchestrator, status, verification
 
 log = logging.getLogger("mip.seed")
 
 DEMO_NAME = "Demo: Customer Platform B → A"
-DEMO_DESCRIPTION = ("Przykładowa migracja aplikacji B (legacy, mikroserwisy Java/Python/Node) do aplikacji A. "
-                    "Repozytoria demonstracyjne z katalogu samples/ — bez podłączania własnych repozytoriów.")
+DEMO_DESCRIPTION = ("Sample migration of application B (legacy, Java/Python/Node microservices) to application A. "
+                    "Demo repositories from the samples/ directory — no need to connect your own repositories.")
 
 SOURCE_REPOS = [
     ("customer-service", "samples/app-b/customer-service", RepoKind.BACKEND),
@@ -45,7 +46,7 @@ TARGET_REPOS = [
     ("a-frontend", "samples/app-a/frontend", RepoKind.FRONTEND),
 ]
 ALL_SCOPES = [s.value for s in AnalysisScope]
-TEST_COMMAND = "python3 -m unittest discover -s tests -v"
+TEST_COMMAND = f"{'python' if sys.platform == 'win32' else 'python3'} -m unittest discover -s tests -v"
 
 _lock = threading.Lock()
 
@@ -73,35 +74,35 @@ def _mapping(db, run_id: str, key: str) -> FeatureMapping | None:
 
 def _team_activity(project_id: str, run_id: str, target_app_id: str) -> None:
     """What a migration team would have done between two analyses."""
-    from .api.features import review_mapping
-    from .api.gaps import update_recommendation
+    from .api.features import apply_review
+    from .api.gaps import apply_recommendation_update
 
     with SessionLocal() as db:
         decisions = [
-            ("customer.details", DecisionType.ACCEPT_MAPPING, "Potwierdzone z właścicielem domeny Customer (Ewa).",
-             "Anna (architekt)"),
+            ("customer.details", DecisionType.ACCEPT_MAPPING, "Confirmed with the Customer domain owner (Ewa).",
+             "Anna (architect)"),
             ("report.list", DecisionType.DIFFERENT_BY_DESIGN,
-             "Raporty przechodzą do Power BI, nie do aplikacji A — decyzja komitetu architektury z 12.11.",
-             "Anna (architekt)"),
+             "Reports move to Power BI, not to application A — architecture committee decision of 12 Nov.",
+             "Anna (architect)"),
             ("report.generate", DecisionType.DIFFERENT_BY_DESIGN,
-             "Generowanie raportów zastępuje Power BI (ta sama decyzja co dla listy raportów).", "Anna (architekt)"),
+             "Report generation is replaced by Power BI (same decision as for the report list).", "Anna (architect)"),
         ]
         for key, decision, comment, reviewer in decisions:
             m = _mapping(db, run_id, key)
             if m:
-                review_mapping(m.id, ReviewRequest(decision=decision, comment=comment, reviewer=reviewer), db, reviewer)
+                apply_review(m.id, ReviewRequest(decision=decision, comment=comment, reviewer=reviewer), db, reviewer)
 
         backlog = [
-            ("customer.export", Dimension.FUNCTIONAL, RecommendationStatus.APPROVED, "Zespół Accounts"),
+            ("customer.export", Dimension.FUNCTIONAL, RecommendationStatus.APPROVED, "Accounts team"),
             ("customer.delete", Dimension.SECURITY, RecommendationStatus.IN_PROGRESS, "Marek"),
-            ("invoice.list", Dimension.FUNCTIONAL, RecommendationStatus.PROPOSED, "Zespół Billing"),
+            ("invoice.list", Dimension.FUNCTIONAL, RecommendationStatus.PROPOSED, "Billing team"),
         ]
         for key, category, rec_status, assignee in backlog:
             m = _mapping(db, run_id, key)
             gap = next((g for g in (m.gaps if m else []) if g.category == category), None)
             if gap and gap.recommendations:
-                update_recommendation(gap.recommendations[0].id,
-                                      RecommendationUpdate(status=rec_status, assignee=assignee), db)
+                apply_recommendation_update(gap.recommendations[0],
+                                            RecommendationUpdate(status=rec_status, assignee=assignee), db)
                 if rec_status == RecommendationStatus.IN_PROGRESS:
                     gap.status = GapStatus.IN_PROGRESS
         db.commit()
@@ -137,8 +138,8 @@ def seed_demo(reset: bool = False) -> tuple[str, bool]:
             p = Project(name=DEMO_NAME, description=DEMO_DESCRIPTION, config={"demo": True}, created_by="demo")
             db.add(p)
             db.flush()
-            b = Application(project_id=p.id, name="Aplikacja B (legacy)", role=AppRole.SOURCE, created_by="demo")
-            a = Application(project_id=p.id, name="Aplikacja A (docelowa)", role=AppRole.TARGET, created_by="demo")
+            b = Application(project_id=p.id, name="Application B (legacy)", role=AppRole.SOURCE, created_by="demo")
+            a = Application(project_id=p.id, name="Application A (target)", role=AppRole.TARGET, created_by="demo")
             db.add_all([a, b])
             db.flush()
             for app, repos in ((b, SOURCE_REPOS), (a, TARGET_REPOS)):

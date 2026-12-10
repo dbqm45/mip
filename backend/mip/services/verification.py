@@ -13,10 +13,13 @@ from __future__ import annotations
 import os
 import shlex
 import subprocess
+import time
 
 from ..config import settings
 from ..db import SessionLocal
 from ..enums import VerificationResult
+from .. import metrics
+from ..logging_config import with_log_context
 from ..models import Feature, Repository, VerificationRun, utcnow
 from . import scanner, status
 
@@ -31,20 +34,22 @@ def _execute(cmd: str, cwd: str) -> tuple[int, str]:
     return proc.returncode, out[-MAX_OUTPUT:]
 
 
+@with_log_context("verification_id")
 def run_verification(run_id: str, force: bool = False) -> None:
     """Run a queued verification. `force` is used only by the demo seed for the bundled sample repositories."""
     with SessionLocal() as db:
         run = db.get(VerificationRun, run_id)
-        if run is None:
-            return
+        if run is None or run.result in (VerificationResult.PASSED, VerificationResult.FAILED, VerificationResult.ERROR):
+            return  # finished, or interrupted while it waited
         run.result = VerificationResult.RUNNING
         run.started_at = utcnow()
         db.commit()
+        started = time.perf_counter()
         try:
             if not (force or settings.allow_local_verification):
                 run.result = VerificationResult.ERROR
-                run.output = ("Wykonywanie testów jest wyłączone. Ustaw MIP_ALLOW_LOCAL_VERIFICATION=true "
-                              "(tylko środowisko deweloperskie) albo podłącz izolowany runner.")
+                run.output = ("Test execution is disabled. Set MIP_ALLOW_LOCAL_VERIFICATION=true "
+                              "(development environments only) or connect an isolated runner.")
             else:
                 repo = db.get(Repository, run.repository_id)
                 path, sha, _ = scanner.checkout(repo.id, repo.provider_url, repo.default_branch)
@@ -61,6 +66,7 @@ def run_verification(run_id: str, force: bool = False) -> None:
             run.output = f"{type(exc).__name__}: {exc}"
         run.finished_at = utcnow()
         db.commit()
+        metrics.job_finished("verification", str(run.result), time.perf_counter() - started)
         feature = db.get(Feature, run.feature_id)
         status.recompute_project(db, feature.application.project_id)
         db.commit()
