@@ -22,7 +22,7 @@ export function VerificationPage() {
     <div className="page">
       <PageHeader
         title={pageTitle('verification')}
-        subtitle={<>Results of tests actually run against application A. AI can interpret them but does not replace them. You can run a test from a feature card in the <Link className="link" to="../features?side=A">catalog</Link>.</>}
+        subtitle={<>Results of tests actually run against application A. AI can interpret them but does not replace them. You can run a test from a feature card in the <Link className="link" to="../features/list?side=A">catalog</Link>.</>}
       />
       {runs.data && runs.data.length > 0 && (
         <StatGroup cols={4} label="Test runs">

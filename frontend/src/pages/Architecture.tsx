@@ -225,7 +225,7 @@ export function ArchitecturePage() {
             rowKey={(f) => f.id}
             rowTitle={() => (picked.side === 'B' ? 'Open its mapping' : 'Open the feature')}
             onOpen={(f) => navigate(picked.side === 'B'
-              ? `/p/${projectId}/mapping?q=${encodeURIComponent(f.name)}`
+              ? `/p/${projectId}/features/layers?q=${encodeURIComponent(f.name)}`
               : `/p/${projectId}/features?side=A&open=${f.id}`)}
             cells={(f) => [<RowMain title={f.name} meta={<span className="mono">{f.key}</span>} />, <Pill kind="status" value={f.status} />]}
           />

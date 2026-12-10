@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { api, AssessmentOutcome, RequirementDecisionBody, RequirementDecisionType, RequirementDetail, TransformationType } from '../api';
 import { useAsync, useExpertRole } from '../hooks';
 import { REQUIREMENT_DECISION_LABEL, TERMS, TRANSFORMATION_HINT, TRANSFORMATION_LABEL, fmtDate, shortSha } from '../labels';
@@ -25,7 +25,11 @@ function actionsFor(r: RequirementDetail): RequirementDecisionType[] {
   }
 }
 
-export function RequirementPanel({ requirementId, onChanged }: { requirementId: string; onChanged: () => void }) {
+export function RequirementPanel({ requirementId, onChanged, inline }: {
+  requirementId: string; onChanged: () => void;
+  /** the decisions in place, not in the drawer's footer (a panel whose footer holds another decision) */
+  inline?: boolean;
+}) {
   const detail = useAsync(() => api.requirement(requirementId), [requirementId]);
   const r = detail.data;
   return (
@@ -33,15 +37,18 @@ export function RequirementPanel({ requirementId, onChanged }: { requirementId: 
       <h4>Migration requirement</h4>
       <ErrorNote error={detail.error} />
       {!r && detail.loading && <Loading />}
-      {r && <Body r={r} onDone={() => { detail.reload(); onChanged(); }} />}
+      {r && <Body r={r} inline={inline} onDone={() => { detail.reload(); onChanged(); }} />}
     </section>
   );
 }
 
+const InPlace = ({ children }: { children: ReactNode }) => <div className="row-wrap">{children}</div>;
+
 // What only a domain expert may decide (the server refuses it for anybody else).
 const EXPERT_ONLY: RequirementDecisionType[] = ['APPROVE_REQUIREMENT', 'WITHDRAW_REQUIREMENT', 'ACCEPT_DEVIATION', 'RETIRE_BY_DESIGN'];
 
-function Body({ r, onDone }: { r: RequirementDetail; onDone: () => void }) {
+function Body({ r, onDone, inline }: { r: RequirementDetail; onDone: () => void; inline?: boolean }) {
+  const Foot = inline ? InPlace : DrawerFooter;
   const expert = useExpertRole();
   const [action, setAction] = useState<RequirementDecisionType>();
   const [comment, setComment] = useState('');
@@ -102,7 +109,7 @@ function Body({ r, onDone }: { r: RequirementDetail; onDone: () => void }) {
 
       <ErrorNote error={error} />
       {!action ? (
-        <DrawerFooter>
+        <Foot>
           {[...actionsFor(r)].reverse().map((a) => (
             <button key={a} className={`btn small ${a === 'APPROVE_REQUIREMENT' || a === 'ACCEPT_ASSESSMENT' ? 'primary' : 'ghost'}`}
                     disabled={(a === 'ACCEPT_ASSESSMENT' && !acceptable) || (EXPERT_ONLY.includes(a) && !expert.allowed)}
@@ -112,7 +119,7 @@ function Body({ r, onDone }: { r: RequirementDetail; onDone: () => void }) {
               {REQUIREMENT_DECISION_LABEL[a]}
             </button>
           ))}
-        </DrawerFooter>
+        </Foot>
       ) : (
         <div className="req-form">
           <strong>{REQUIREMENT_DECISION_LABEL[action]}</strong>
@@ -142,10 +149,10 @@ function Body({ r, onDone }: { r: RequirementDetail; onDone: () => void }) {
               <input value={owner} onChange={(e) => setOwner(e.target.value)} />
             </label>
           )}
-          <DrawerFooter>
+          <Foot>
             <button className="btn ghost small" onClick={reset}>Cancel</button>
             <button className="btn primary small" disabled={!canSubmit} onClick={submit}>Save decision</button>
-          </DrawerFooter>
+          </Foot>
         </div>
       )}
 

@@ -36,7 +36,7 @@ export function AssessmentPage() {
   return (
     <div className="page">
       <PageHeader
-        title={pageTitle('assessment')}
+        title={pageTitle('readiness')}
         subtitle="Does the target application take over what the source does? The steps show how far the analysis has got. A completed step means the analysis ran, not that the result is good."
         context={data?.analysis && <AnalysisContext analysis={data.analysis} />}
       />
@@ -95,7 +95,7 @@ export function AssessmentPage() {
                 ))}
               </ul>
               <p className="small muted">Requirements are approved and assessments accepted on the Decisions page.</p>
-              <div><Link className="btn ghost small" to={`/p/${projectId}`}>Open Decisions &rsaquo;</Link></div>
+              <div><Link className="btn ghost small" to={`/p/${projectId}/decisions`}>Open Decisions &rsaquo;</Link></div>
             </Section>
           </div>
         </>
@@ -120,8 +120,8 @@ const RERUN_FROM: Record<string, { stage: RerunStage; text: string }> = {
 /** One step of the workflow: what it is for, what it found, what it needs from a person, and its earlier runs. */
 /** Where a step's decisions are made. */
 const STEP_LINK: Record<string, { to: string; label: string }> = {
-  mapping: { to: 'mapping', label: 'Review mappings' },
-  assessment: { to: '', label: 'Open Decisions' },
+  mapping: { to: 'features/layers?review=1', label: 'Check the pairs' },
+  assessment: { to: 'decisions', label: 'Open Decisions' },
   evidence: { to: 'verification', label: 'Verification' },
 };
 

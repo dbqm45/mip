@@ -1,9 +1,10 @@
-import { FormEvent, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, NavLink, Outlet, useOutletContext, useParams } from 'react-router-dom';
 import { api, Application, Dashboard, getGroups, getUser, setGroups, setUser } from '../api';
 import { useAsync } from '../hooks';
-import { Banner, ErrorNote, SideMark } from '../components/ui';
+import { Banner, ErrorNote, HubContext, SideMark } from '../components/ui';
 import { Icon, IconName, MipMark } from '../components/icons';
+import { TERMS } from '../labels';
 
 export interface ProjectCtx {
   projectId: string;
@@ -18,41 +19,69 @@ export const useProject = () => useOutletContext<ProjectCtx>();
 
 interface NavItem { to: string; label: string; icon: IconName }
 
-/** The menu in the order of the work: what needs me, what the tool found, how far the migration is, what happened. */
+/** The menu as the questions a person asks: where am I, what is in A, what is left, can B be switched off, what happened. */
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   { label: '', items: [
-    { to: '', label: 'Decisions', icon: 'inbox' },
-    { to: 'overview', label: 'Overview', icon: 'overview' },
-    { to: 'exit-plan', label: 'Exit plan', icon: 'forward' },
+    { to: '', label: 'Overview', icon: 'overview' },
+    { to: 'decisions', label: 'Decisions', icon: 'inbox' },
   ] },
-  { label: 'Explore', items: [
-    { to: 'compare', label: 'Compare', icon: 'compare' },
-    { to: 'architecture', label: 'Architecture', icon: 'architecture' },
-    { to: 'mapping', label: 'Mapping', icon: 'mapping' },
+  { label: 'What is in A?', items: [
     { to: 'features', label: 'Features', icon: 'features' },
-    { to: 'coverage', label: 'Reference coverage', icon: 'file' },
+    { to: 'architecture', label: 'Architecture', icon: 'architecture' },
+    { to: 'coverage', label: TERMS.referenceList, icon: 'file' },
   ] },
-  { label: 'Assess', items: [
-    { to: 'assessment', label: 'Assessment', icon: 'checkDouble' },
-    { to: 'readiness', label: 'Readiness', icon: 'flag' },
+  { label: 'What is left?', items: [
     { to: 'gaps', label: 'Gaps', icon: 'gaps' },
     { to: 'backlog', label: 'Migration backlog', icon: 'backlog' },
     { to: 'verification', label: 'Verification', icon: 'verification' },
   ] },
+  { label: 'Can B be switched off?', items: [
+    { to: 'readiness', label: 'Readiness', icon: 'flag' },
+  ] },
   { label: 'Record', items: [
-    { to: 'timeline', label: 'Timeline', icon: 'timeline' },
-    { to: 'history', label: 'Analysis history', icon: 'history' },
+    { to: 'history', label: 'History', icon: 'history' },
   ] },
 ];
 const NAV = NAV_GROUPS.flatMap((g) => g.items);
-/** Reached from the sidebar's Manage link, not from a menu item. */
-const SETUP: NavItem = { to: 'setup', label: 'Applications & repositories', icon: 'repo' };
+/** In the foot of the sidebar, not in the menu. */
+const SETUP: NavItem = { to: 'setup', label: 'Apps & repositories', icon: 'repo' };
 
-/** A project page's title: its label in the menu, so the menu, the breadcrumb and the page header say the same. */
+/** A project page's title: its label in the menu, so the menu and the page header say the same. */
 export function pageTitle(to: string): string {
   const item = to === SETUP.to ? SETUP : NAV.find((n) => n.to === to);
   if (!item) throw new Error(`No menu item for the page "${to}"`);
   return item.label;
+}
+
+/**
+ * Screens that answer one question in several ways: one menu item, one title, and a row of views under the title.
+ * `to` of a view is the path under the screen's own ('' for the first).
+ */
+export const HUBS: Record<string, { title: string; subtitle: string; views: { to: string; label: string }[] }> = {
+  features: {
+    title: pageTitle('features'), subtitle: 'Every feature of B and what A offers for it.',
+    views: [{ to: '', label: 'Side by side' }, { to: 'list', label: 'List' }, { to: 'layers', label: 'By layer' }],
+  },
+  readiness: {
+    title: pageTitle('readiness'), subtitle: 'Can A replace B, and can B be switched off?',
+    views: [{ to: '', label: 'Criteria' }, { to: 'exit-plan', label: 'Exit plan' }, { to: 'analysis', label: 'How it was analysed' }],
+  },
+  history: {
+    title: pageTitle('history'), subtitle: 'What was decided and what was analysed, newest first.',
+    views: [{ to: '', label: 'Timeline' }, { to: 'runs', label: 'Analysis runs' }],
+  },
+};
+
+/** The frame of a screen with views: its pages show the screen's title and the views in their header (PageHeader). */
+export function HubLayout({ hub }: { hub: keyof typeof HUBS }) {
+  const ctx = useProject();
+  const h = HUBS[hub];
+  const base = `/p/${ctx.projectId}/${hub}`;
+  return (
+    <HubContext.Provider value={{ ...h, views: h.views.map((v) => ({ to: v.to ? `${base}/${v.to}` : base, label: v.label })) }}>
+      <Outlet context={ctx} />
+    </HubContext.Provider>
+  );
 }
 
 export function ProjectLayout() {
@@ -67,8 +96,6 @@ export function ProjectLayout() {
   const [refreshError, setRefreshError] = useState<Error>();
   const queue = useAsync(() => api.decisionQueue(projectId), [projectId, dash.data?.latest_analysis?.id]);
   const [user, setU] = useState(getUser());
-  const nav = useNavigate();
-  const loc = useLocation();
 
   const list = apps.data ?? [];
   const ctx: ProjectCtx = {
@@ -80,32 +107,22 @@ export function ProjectLayout() {
     refresh: () => { dash.reload(); apps.reload(); queue.reload(); changes.reload(); },
   };
   const k = dash.data?.kpi;
-  const counts: Record<string, number | undefined> = { '': queue.data?.total, mapping: k?.review_pending, gaps: k?.open_gaps };
+  const counts: Record<string, number | undefined> = { decisions: queue.data?.total, gaps: k?.open_gaps };
   const pendingChanges = (changes.data?.pending.source ?? 0) + (changes.data?.pending.target ?? 0);
   const refreshAnalysis = async () => {
     setRefreshing(true);
     try { await api.refresh(projectId); setRefreshError(undefined); ctx.refresh(); } catch (e) { setRefreshError(e as Error); } finally { setRefreshing(false); }
-  };
-  const section = loc.pathname.split('/')[3] ?? '';
-  const crumb = section === SETUP.to || NAV.some((n) => n.to === section) ? pageTitle(section) : pageTitle('');
-
-  const search = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const q = new FormData(e.currentTarget).get('q')?.toString().trim();
-    nav(q ? `mapping?q=${encodeURIComponent(q)}` : 'mapping');
   };
 
   return (
     <div className="shell">
       <a href="#main" className="skip-link">Skip to content</a>
       <aside className="sidebar" aria-label="Project menu">
-        <Link to="/" className="sb-switch" aria-label={`Project ${project.data?.name ?? ''}. Switch project`}>
-          <MipMark />
-          <span className="sb-switch-text">
-            <strong>{project.data?.name ?? '…'}</strong>
-            <span>MIP · B → A migration</span>
-          </span>
-          <Icon name="chevronDown" size={16} className="muted" />
+        <Link to="/" className="sb-logo" aria-label="MIP: all projects"><MipMark /><span>MIP</span></Link>
+        <Link to="" className="sb-project" aria-label={`Project ${project.data?.name ?? ''}: overview`}>
+          <strong>{project.data?.name ?? '…'}</strong>
+          <span className="sb-project-apps"><SideMark side="B" /><span>{ctx.source?.name ?? 'Source'}</span></span>
+          <span className="sb-project-apps"><SideMark side="A" /><span>{ctx.target?.name ?? 'Target'}</span></span>
         </Link>
 
         <nav className="sb-nav" aria-label="Views">
@@ -114,7 +131,7 @@ export function ProjectLayout() {
               {g.label && <span className="sb-group-label" aria-hidden>{g.label}</span>}
               {g.items.map((n) => (
                 <NavLink key={n.to} to={n.to} end={n.to === ''} className={({ isActive }) => (isActive ? 'active' : '')}>
-                  <Icon name={n.icon} size={20} />
+                  <Icon name={n.icon} size={18} />
                   <span className="grow">{n.label}</span>
                   {!!counts[n.to] && <span className="count" aria-label={`${counts[n.to]} to do`}>{counts[n.to]}</span>}
                 </NavLink>
@@ -123,85 +140,55 @@ export function ProjectLayout() {
           ))}
         </nav>
 
-        <div className="sb-sep" role="separator" />
-
-        <div className="sb-apps">
-          <div className="sb-apps-head">
-            <span>Applications</span>
-            <Link to="setup" className="small muted">Manage ›</Link>
-          </div>
-          {ctx.source && (
-            <Link to="setup" className="sb-app">
-              <SideMark side="B" /><span className="grow">{ctx.source.name}</span>
-              <span className="small muted">{dash.data?.applications.SOURCE?.repositories ?? 0} repo</span>
-            </Link>
+        <div className="sb-foot">
+          {dash.data?.running_analysis && (
+            <div className="sb-running" role="status"><Icon name="progress" size={16} stroke={2.4} className="spin" /> Analysis in progress</div>
           )}
-          {ctx.target && (
-            <Link to="setup" className="sb-app">
-              <SideMark side="A" /><span className="grow">{ctx.target.name}</span>
-              <span className="small muted">{dash.data?.applications.TARGET?.repositories ?? 0} repo</span>
-            </Link>
+          <NavLink to={SETUP.to} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={SETUP.icon} size={18} /><span className="grow">{SETUP.label}</span></NavLink>
+          <Link to="/"><Icon name="home" size={18} /><span className="grow">All projects</span></Link>
+          {me.data?.auth === 'alb-oidc' ? (
+            // signed in through the company login: the name is the person's own and cannot be changed here
+            <div className="sb-user" title={me.data.roles.length ? `Roles: ${me.data.roles.join(', ')}` : undefined}>
+              <span className="avatar" aria-hidden>{(me.data.name.trim()[0] ?? '?').toUpperCase()}</span>
+              <span className="sb-user-text">
+                <span className="small muted">Signed in as</span>
+                <strong className="sb-user-name">{me.data.name}</strong>
+              </span>
+            </div>
+          ) : me.data?.auth === 'dev' ? (
+            // local work: sign in as anybody, with the groups chosen here (the roles follow from them)
+            <div className="sb-user dev-user">
+              <span className="avatar" aria-hidden>{(user.trim()[0] ?? 'd').toUpperCase()}</span>
+              <span className="sb-user-text">
+                <span className="small muted">Local sign-in{me.data.roles.length ? ` · ${me.data.roles.join(', ')}` : ''}</span>
+                <input value={user} placeholder="dev" aria-label="Name"
+                       onChange={(e) => setU(e.target.value)}
+                       onBlur={() => { if (user !== getUser()) { setUser(user); window.location.reload(); } }}
+                       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+                {me.data.dev_groups.map((g) => (
+                  <label key={g} className="small dev-group">
+                    <input type="checkbox" checked={getGroups().includes(g)}
+                           onChange={(e) => {
+                             setGroups(e.target.checked ? [...getGroups(), g] : getGroups().filter((x) => x !== g));
+                             window.location.reload(); // the roles are read again
+                           }} /> {g}
+                  </label>
+                ))}
+              </span>
+            </div>
+          ) : (
+            <label className="sb-user">
+              <span className="avatar" aria-hidden>{(user.trim()[0] ?? '?').toUpperCase()}</span>
+              <span className="sb-user-text">
+                <span className="small muted">Reviewer</span>
+                <input value={user} placeholder="Your name or login" onChange={(e) => { setU(e.target.value); setUser(e.target.value); }} />
+              </span>
+            </label>
           )}
         </div>
-
-        {dash.data?.running_analysis && (
-          <div className="sb-running" role="status"><Icon name="progress" size={16} stroke={2.4} className="spin" /> Analysis in progress</div>
-        )}
-
-        {me.data?.auth === 'alb-oidc' ? (
-          // signed in through the company login: the name is the person's own and cannot be changed here
-          <div className="sb-user" title={me.data.roles.length ? `Roles: ${me.data.roles.join(', ')}` : undefined}>
-            <span className="avatar" aria-hidden>{(me.data.name.trim()[0] ?? '?').toUpperCase()}</span>
-            <span className="sb-user-text">
-              <span className="small muted">Signed in as</span>
-              <strong className="sb-user-name">{me.data.name}</strong>
-            </span>
-          </div>
-        ) : me.data?.auth === 'dev' ? (
-          // local work: sign in as anybody, with the groups chosen here (the roles follow from them)
-          <div className="sb-user dev-user">
-            <span className="avatar" aria-hidden>{(user.trim()[0] ?? 'd').toUpperCase()}</span>
-            <span className="sb-user-text">
-              <span className="small muted">Local sign-in{me.data.roles.length ? ` · ${me.data.roles.join(', ')}` : ''}</span>
-              <input value={user} placeholder="dev" aria-label="Name"
-                     onChange={(e) => setU(e.target.value)}
-                     onBlur={() => { if (user !== getUser()) { setUser(user); window.location.reload(); } }}
-                     onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-              {me.data.dev_groups.map((g) => (
-                <label key={g} className="small dev-group">
-                  <input type="checkbox" checked={getGroups().includes(g)}
-                         onChange={(e) => {
-                           setGroups(e.target.checked ? [...getGroups(), g] : getGroups().filter((x) => x !== g));
-                           window.location.reload(); // the roles are read again
-                         }} /> {g}
-                </label>
-              ))}
-            </span>
-          </div>
-        ) : (
-          <label className="sb-user">
-            <span className="avatar" aria-hidden>{(user.trim()[0] ?? '?').toUpperCase()}</span>
-            <span className="sb-user-text">
-              <span className="small muted">Reviewer</span>
-              <input value={user} placeholder="Your name or login" onChange={(e) => { setU(e.target.value); setUser(e.target.value); }} />
-            </span>
-          </label>
-        )}
       </aside>
 
       <main className="workspace">
-        <header className="topbar">
-          <span className="crumbs">
-            <span className="muted">{project.data?.name ?? 'Project'}</span>
-            <span aria-hidden className="crumb-sep">/</span>
-            <span className="crumb-current">{crumb}</span>
-          </span>
-          <form className="top-search" role="search" onSubmit={search}>
-            <Icon name="search" size={16} />
-            <label className="sr-only" htmlFor="top-q">Search features</label>
-            <input id="top-q" name="q" type="search" placeholder="Search features" />
-          </form>
-        </header>
         <div className="workspace-body" id="main" tabIndex={-1}>
           <ErrorNote error={project.error} />
           {spend.data?.alert && (

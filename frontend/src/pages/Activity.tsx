@@ -46,7 +46,7 @@ export function ActivityPage() {
         : (
           <Empty icon="history" title="Nothing has been changed yet"
                  action={demo.data?.project_id && (
-                   <Link className="btn" to={`/p/${demo.data.project_id}/timeline`}><Icon name="timeline" size={16} />Open the demo Timeline</Link>
+                   <Link className="btn" to={`/p/${demo.data.project_id}/history`}><Icon name="timeline" size={16} />Open the demo Timeline</Link>
                  )}>
             <p>Decisions, imports and edits made in MIP appear here.
               {demo.data?.project_id && ' The demo project was loaded with its decisions already in place, so they are on its Timeline, not here.'}</p>

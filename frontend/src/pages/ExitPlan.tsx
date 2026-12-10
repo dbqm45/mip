@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ExitPlan, ExitPlanItem } from '../api';
 import { useAsync, useUrlFilters } from '../hooks';
@@ -9,6 +9,7 @@ import {
 import { Capabilities } from '../components/Capabilities';
 import { InventoryImport } from '../components/InventoryImport';
 import { RequirementPanel } from '../components/RequirementPanel';
+import { FeaturePanel } from '../components/FeaturePanel';
 import { fmtDay, stateOf, STATES, TERMS, VERDICT_ORDER } from '../labels';
 import { pageTitle, useProject } from './ProjectLayout';
 
@@ -89,12 +90,16 @@ export function ExitPlanPage() {
     && (!risk || i.at_risk)
     && (!q || `${i.feature} ${i.feature_key}`.toLowerCase().includes(q)));
   const open = plan?.items.find((i) => keyOf(i) === get('open'));
+  // a feature with a pair opens in the feature panel, on its exit plan; one without (imported, or with nothing in A) in a drawer
+  const mappings = useAsync(() => api.allMappings(projectId), [projectId, plan?.analysis?.id]);
+  const mappingOf = useMemo(() => new Map((mappings.data?.items ?? []).flatMap((m) => (m.requirement ? [[m.requirement.id, m.id] as const] : []))), [mappings.data]);
+  const openMapping = open ? mappingOf.get(open.requirement_id) ?? null : null;
   const areas = [...new Set((plan?.items ?? []).map((i) => i.capability))].sort((a, b) => (a ?? '~').localeCompare(b ?? '~'));
   const c = plan?.counts;
 
   return (
     <div className="page">
-      <PageHeader title={pageTitle('exit-plan')} subtitle={hasPlan ? sentence(plan!) : 'Which features can move to the target application, which need more, and who each one waits for.'}
+      <PageHeader title={pageTitle('readiness')} subtitle={hasPlan ? sentence(plan!) : 'Which features can move to the target application, which need more, and who each one waits for.'}
                   context={plan?.analysis && <AnalysisContext analysis={plan.analysis} />}
                   actions={<>
                     {hasPlan && <button className="btn" onClick={() => setManaging(true)}>Areas</button>}
@@ -197,7 +202,8 @@ export function ExitPlanPage() {
             />
           </Section>
 
-          <Drawer open={!!open} onClose={() => set('open', null)} title={open?.feature ?? ''}
+          <FeaturePanel mappingId={openMapping} tab="exit" onClose={() => set('open', null)} onChanged={changed} />
+          <Drawer open={!!open && !openMapping} onClose={() => set('open', null)} title={open?.feature ?? ''}
                   subtitle={open && <>
                     <Pill kind="featureVerdict" value={open.verdict} />
                     <Tag>{open.capability ?? TERMS.noArea}</Tag>
@@ -205,7 +211,7 @@ export function ExitPlanPage() {
             {open && (
               <div className="stack">
                 <div className="row-wrap">
-                  <Link className="btn ghost small" to={`/p/${projectId}/compare?q=${encodeURIComponent(open.feature_key)}`}>Compare ›</Link>
+                  <Link className="btn ghost small" to={`/p/${projectId}/features?q=${encodeURIComponent(open.feature_key)}`}>Compare ›</Link>
                 </div>
                 <RequirementPanel key={open.requirement_id} requirementId={open.requirement_id} onChanged={changed} />
               </div>

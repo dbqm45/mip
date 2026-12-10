@@ -15,7 +15,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 test('the exit plan downloads as a spreadsheet and as a report', async ({ page }) => {
-  await page.goto(`/p/${projectId}/exit-plan`);
+  await page.goto(`/p/${projectId}/readiness/exit-plan`);
   await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
 
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()]);
