@@ -1,104 +1,143 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, RecommendationCtx } from '../api';
-import { useAsync } from '../hooks';
-import { Empty, ErrorNote, Loading, Pager, Select, Tag } from '../components/ui';
-import { DIMENSION_LABEL, REC_STATUS_LABEL, SEVERITY_LABEL } from '../labels';
-import { useProject } from './ProjectLayout';
+import { useAsync, useUrlFilters } from '../hooks';
+import {
+  DataList, Drawer, DrawerSection, Empty, ErrorNote, ExportButton, FilterBar, Loading, PageHeader, Pager, Pill, RowMain, Select, Tag,
+} from '../components/ui';
+import { DIMENSION_LABEL, REC_STATUS_LABEL, stateOf } from '../labels';
+import { pageTitle, useProject } from './ProjectLayout';
 
 const LIMIT = 50;
 
 export function RecommendationsPage() {
   const { projectId, dashboard } = useProject();
-  const [priority, setPriority] = useState('');
-  const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const { params, get, set } = useUrlFilters({}, () => setPage(1));
+  const priority = get('priority');
+  const category = get('category');
+  const status = get('status');
+  const openId = params.get('open');
   const list = useAsync(
-    () => api.recommendations(projectId, { priority: priority || undefined, status: status || undefined, page, limit: LIMIT }),
-    [projectId, priority, status, page, dashboard?.latest_analysis?.id],
+    () => api.recommendations(projectId, { priority: priority || undefined, category: category || undefined, status: status || undefined, page, limit: LIMIT }),
+    [projectId, priority, category, status, page, dashboard?.latest_analysis?.id],
   );
+  const open = list.data?.items.find((r) => r.id === openId);
   return (
     <div className="page">
-      <header className="page-head">
-        <div>
-          <h1>Backlog migracji</h1>
-          <p className="muted">Zadania wygenerowane z luk, z kryteriami akceptacji i zależnościami. Zatwierdź je, przypisz i śledź realizację.</p>
-        </div>
-        <div className="row-wrap">
-          <a className="btn ghost" href={api.exportUrl(projectId, 'csv')}>Eksportuj CSV</a>
-          <a className="btn ghost" href={api.exportUrl(projectId, 'json')}>Eksportuj JSON</a>
-        </div>
-      </header>
-      <div className="filters">
-        <Select label="Priorytet" value={priority} onChange={(v) => { setPriority(v); setPage(1); }}
-                options={[['', 'Wszystkie'], ['P1', 'P1'], ['P2', 'P2'], ['P3', 'P3']]} />
-        <Select label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }}
-                options={[['', 'Wszystkie'], ...Object.entries(REC_STATUS_LABEL)]} />
-      </div>
+      <PageHeader
+        title={pageTitle('backlog')}
+        subtitle="Tasks generated from gaps, with acceptance criteria and dependencies. Approve them, assign them and track progress."
+        actions={<div className="row-wrap">
+            <ExportButton format="CSV" href={api.exportUrl(projectId, 'csv')} />
+            <ExportButton format="JSON" href={api.exportUrl(projectId, 'json')} />
+          </div>}
+      />
+      <FilterBar
+        status={<Select label="Status" value={status} onChange={(v) => set('status', v)}
+                        options={[['', 'All'], ...Object.entries(REC_STATUS_LABEL)]} />}
+        level={<Select label="Priority" value={priority} onChange={(v) => set('priority', v)}
+                       options={[['', 'All'], ['P1', 'P1'], ['P2', 'P2'], ['P3', 'P3']]} />}
+        category={<Select label="Category" value={category} onChange={(v) => set('category', v)}
+                          options={[['', 'All'], ...Object.entries(DIMENSION_LABEL)]} />}
+        count={list.data && `${list.data.total} ${list.data.total === 1 ? 'task' : 'tasks'}`}
+      />
       <ErrorNote error={list.error} />
       {list.loading && !list.data && <Loading />}
-      {list.data?.items.length === 0 && <Empty title="Backlog jest pusty dla wybranych filtrów" />}
-      {!!list.data?.items.length && (
-        <table className="table backlog">
-          <thead>
-            <tr><th>Prio</th><th>Zadanie</th><th>Kategoria</th><th>Status</th><th>Osoba</th></tr>
-          </thead>
-          <tbody>
-            {list.data.items.map((r) => <Row key={r.id} r={r} />)}
-          </tbody>
-        </table>
+      {list.data && (
+        <DataList
+          label="Backlog tasks"
+          columns={[
+            { label: 'Priority', width: '64px' },
+            { label: 'Task', width: 'minmax(0, 1fr)' },
+            { label: 'Severity', width: '120px' },
+            { label: 'Assignee', width: '160px' },
+            { label: 'Status', width: '140px', end: true },
+          ]}
+          rows={list.data.items}
+          rowKey={(r) => r.id}
+          selected={openId}
+          onOpen={(r) => set('open', r.id)}
+          cells={(r) => [
+            <Tag tone={stateOf('priority', r.priority).tone}>{r.priority}</Tag>,
+            <RowMain title={r.title} meta={`${r.feature.business_capability} · ${DIMENSION_LABEL[r.gap_category]}`} />,
+            <Pill kind="severity" value={r.gap_severity} />,
+            r.assignee ? <span>{r.assignee}</span> : <span className="muted">unassigned</span>,
+            <Pill kind="rec" value={r.status} />,
+          ]}
+          empty={<Empty icon="backlog" title="The backlog is empty for the selected filters" />}
+          footer={list.data.total > LIMIT && (
+            <>
+              <span>Showing {(page - 1) * LIMIT + 1}&ndash;{Math.min(page * LIMIT, list.data.total)} of {list.data.total}</span>
+              <Pager page={page} total={list.data.total} limit={LIMIT} onPage={setPage} />
+            </>
+          )}
+        />
       )}
-      {list.data && <Pager page={page} total={list.data.total} limit={LIMIT} onPage={setPage} />}
+      <TaskDrawer r={open} onClose={() => set('open', null)} onChanged={list.reload} />
     </div>
   );
 }
 
-function Row({ r: initial }: { r: RecommendationCtx }) {
-  const [r, setR] = useState(initial);
-  const [expanded, setExpanded] = useState(false);
+/** A backlog task: what to do and how to check it; status, priority and assignee are changed here. */
+function TaskDrawer({ r, onClose, onChanged }: { r?: RecommendationCtx; onClose: () => void; onChanged: () => void }) {
   const [error, setError] = useState<string>();
-  const patch = async (b: Partial<{ status: string; assignee: string; priority: string }>) => {
-    try { const u = await api.updateRecommendation(r.id, b); setR({ ...r, ...u }); setError(undefined); }
+  const patch = async (b: Partial<{ status: string; assignee: string; ticket: string; priority: string }>) => {
+    if (!r) return;
+    try { await api.updateRecommendation(r.id, b); setError(undefined); onChanged(); }
     catch (e) { setError((e as Error).message); }
   };
   return (
-    <>
-      <tr>
-        <td>
-          <select aria-label="Priorytet" className={`prio prio-${r.priority}`} value={r.priority} onChange={(e) => patch({ priority: e.target.value })}>
-            <option>P1</option><option>P2</option><option>P3</option>
-          </select>
-        </td>
-        <td>
-          <button className="linklike" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}><strong>{r.title}</strong></button>
-          <div className="small muted">{r.feature.business_capability} · <Link className="link" to={`../gaps?open=${r.gap_id}`}>luka</Link>
-            {' '}<Tag tone={`sev-${r.gap_severity}`}>{SEVERITY_LABEL[r.gap_severity]}</Tag></div>
-          {error && <div className="note error inline">{error}</div>}
-        </td>
-        <td className="small">{DIMENSION_LABEL[r.gap_category]}</td>
-        <td>
-          <select aria-label="Status" value={r.status} onChange={(e) => patch({ status: e.target.value })}>
-            {Object.entries(REC_STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-          </select>
-        </td>
-        <td>
-          <input aria-label="Osoba odpowiedzialna" className="assignee" defaultValue={r.assignee ?? ''} placeholder="nieprzypisane"
-                 onBlur={(e) => e.target.value !== (r.assignee ?? '') && patch({ assignee: e.target.value })} />
-        </td>
-      </tr>
-      {expanded && (
-        <tr className="expand">
-          <td />
-          <td colSpan={4}>
-            <p className="small">{r.description}</p>
-            <div className="three-cols small">
-              <div><h4>Kryteria akceptacji</h4><ul>{r.acceptance_criteria.map((a) => <li key={a}>{a}</li>)}</ul></div>
-              <div><h4>Testy</h4><ul>{r.suggested_tests.map((a) => <li key={a}>{a}</li>)}</ul></div>
-              <div><h4>Zależności</h4>{r.dependencies.length ? <ul>{r.dependencies.map((a) => <li key={a}>{a}</li>)}</ul> : <p className="muted">brak</p>}</div>
+    <Drawer open={!!r} onClose={onClose} wide title={r?.title ?? 'Task'}
+            subtitle={r && <>
+              <Pill kind="rec" value={r.status} />
+              <Tag tone={stateOf('priority', r.priority).tone}>{r.priority}</Tag>
+              <Pill kind="severity" value={r.gap_severity} />
+              <Tag>{DIMENSION_LABEL[r.gap_category]}</Tag>
+            </>}
+            footer={r && (
+              <label className="field inline"><span>Task status</span>
+                <select value={r.status} onChange={(e) => patch({ status: e.target.value })}>
+                  {Object.entries(REC_STATUS_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+            )}>
+      {r && (
+        <div className="stack">
+          {error && <div className="note error">{error}</div>}
+          <div className="row-wrap">
+            <span className="small muted">{r.feature.business_capability}</span>
+            <Link className="link" to={`../gaps?open=${r.gap_id}`}>Open the gap &rsaquo;</Link>
+          </div>
+          <p>{r.description}</p>
+          <DrawerSection title="Assignment" icon="setup">
+            <div className="row-wrap">
+              <label className="field inline"><span>Priority</span>
+                <select value={r.priority} onChange={(e) => patch({ priority: e.target.value })}>
+                  <option>P1</option><option>P2</option><option>P3</option>
+                </select>
+              </label>
+              <label className="field inline"><span>Assignee</span>
+                <input key={r.id} defaultValue={r.assignee ?? ''} placeholder="unassigned"
+                       onBlur={(e) => e.target.value !== (r.assignee ?? '') && patch({ assignee: e.target.value })} />
+              </label>
+              <label className="field inline"><span>Epic or ticket</span>
+                <input key={`t${r.id}`} defaultValue={r.ticket ?? ''} placeholder="for example EBO-123"
+                       onBlur={(e) => e.target.value !== (r.ticket ?? '') && patch({ ticket: e.target.value })} />
+              </label>
             </div>
-          </td>
-        </tr>
+          </DrawerSection>
+          <DrawerSection title="Acceptance criteria" icon="check">
+            <ul className="small">{r.acceptance_criteria.map((a) => <li key={a}>{a}</li>)}</ul>
+          </DrawerSection>
+          <DrawerSection title="Tests" icon="verification">
+            {r.suggested_tests.length ? <ul className="small">{r.suggested_tests.map((a) => <li key={a}>{a}</li>)}</ul> : <p className="small muted">none</p>}
+          </DrawerSection>
+          <DrawerSection title="Dependencies" icon="mapping">
+            {r.dependencies.length ? <ul className="small">{r.dependencies.map((a) => <li key={a}>{a}</li>)}</ul> : <p className="small muted">none</p>}
+          </DrawerSection>
+        </div>
       )}
-    </>
+    </Drawer>
   );
 }

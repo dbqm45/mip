@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, MappingProvider } from '../api';
 import { useAsync } from '../hooks';
-import { CoverageLegend, Empty, StatusBar, StatusBadge } from '../components/ui';
+import { AnalysisContext, CardTitle, CoverageLegend, DataList, Empty, IconTile, PageHeader, Pill, RowMain, StatCard, StatGroup, StatusBar } from '../components/ui';
 import {
-  DIMENSIONS, DIMENSION_LABEL, fmtDate, fmtTokens, fmtUsd, pct, SEVERITY_LABEL, shortSha, STATUS_HINT, STATUS_LABEL, STATUS_ORDER,
+  DIMENSIONS, DIMENSION_LABEL, fmtTokens, fmtUsd, pct, stateOf, STATUS_HINT, STATUS_ORDER,
 } from '../labels';
-import { useProject } from './ProjectLayout';
+import { pageTitle, useProject } from './ProjectLayout';
 import { Icon } from '../components/icons';
 import { SCOPES } from './NewProject';
 
-export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: string }) {
+/** Start an analysis. One button with one label everywhere ("Run analysis"), whether or not one ran before. */
+export function RunAnalysis() {
   const { projectId, source, target, dashboard, refresh } = useProject();
   const [error, setError] = useState<string>();
   const [provider, setProvider] = useState<MappingProvider>(() => {
@@ -34,14 +35,14 @@ export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: stri
   };
   return (
     <div className="run-btn">
-      <select aria-label="Sposób mapowania" value={provider} onChange={(e) => choose(e.target.value as MappingProvider)}
-              title="Heurystyka porównuje nazwy; Claude czyta kod obu stron i ocenia równoważność zachowania">
-        <option value="heuristic">Mapowanie: heurystyka</option>
-        <option value="anthropic">Mapowanie: Claude (LLM)</option>
-        <option value="demo">Mapowanie: symulacja LLM (demo)</option>
+      <select aria-label="Mapping method" value={provider} onChange={(e) => choose(e.target.value as MappingProvider)}
+              title="The heuristic compares names; Claude reads the code on both sides and assesses behavioral equivalence">
+        <option value="heuristic">Mapping: heuristic</option>
+        <option value="anthropic">Mapping: Claude (LLM)</option>
+        <option value="demo">Mapping: LLM simulation (demo)</option>
       </select>
       <button className="btn primary" onClick={start} disabled={running || !source || !target}>
-        {running ? 'Analiza w toku…' : label}
+        {running ? 'Analysis in progress…' : 'Run analysis'}
         {!running && <Icon name="play" size={14} />}
       </button>
       {error && <span className="note error inline">{error}</span>}
@@ -49,28 +50,31 @@ export function RunAnalysisButton({ label = 'Uruchom analizę' }: { label?: stri
   );
 }
 
+const toneOf = (s: string) => stateOf('status', s).tone;
+
 export function OverviewPage() {
   const { projectId, dashboard: d } = useProject();
+  const navigate = useNavigate();
   const review = useAsync(
     () => api.mappings(projectId, { review_status: 'PENDING,NEEDS_REVIEW', limit: 6 }),
     [projectId, d?.latest_analysis?.id, d?.kpi?.review_pending],
   );
 
-  if (!d) return <div className="loading">Wczytywanie…</div>;
+  if (!d) return <div className="loading">Loading…</div>;
 
   if (!d.kpi) {
     return (
       <div className="page">
-        <h1>Przegląd migracji</h1>
+        <PageHeader title={pageTitle('overview')} />
         {d.last_failed_analysis && (
-          <div className="note error">Ostatnia analiza zakończyła się błędem: {d.last_failed_analysis.error}</div>
+          <div className="note error">The last analysis failed: {d.last_failed_analysis.error}</div>
         )}
-        <Empty title={d.running_analysis ? 'Analiza jest w toku' : 'Brak wyników analizy'}>
+        <Empty title={d.running_analysis ? 'Analysis in progress' : 'No analysis results'} icon={d.running_analysis ? 'progress' : 'overview'}
+               action={!d.running_analysis && <RunAnalysis />}>
           <p>{d.running_analysis
-            ? 'Skanujemy repozytoria i budujemy katalog funkcjonalności. Wyniki pojawią się tu automatycznie.'
-            : 'Uruchom analizę, aby zbudować katalog funkcjonalności B, znaleźć odpowiedniki w A i wskazać luki.'}</p>
-          {!d.running_analysis && <RunAnalysisButton />}
-          <p className="small muted">Repozytoria aplikacji skonfigurujesz w zakładce <Link to="setup">Aplikacje i repozytoria</Link>.</p>
+            ? 'We are scanning the repositories and building the feature catalog. Results will appear here automatically.'
+            : 'Run an analysis to build the feature catalog for B, find equivalents in A and identify gaps.'}</p>
+          <p className="small muted">You can configure application repositories in the <Link to="../setup">Applications & repositories</Link> tab.</p>
         </Empty>
       </div>
     );
@@ -82,80 +86,58 @@ export function OverviewPage() {
 
   return (
     <div className="page">
-      <header className="ov-hero">
-        <div>
-          <h1 className="ov-title">
-            {moved} z {k.source_features} funkcjonalności aplikacji B ma pełny odpowiednik w A
-          </h1>
-          <p className="muted" style={{ margin: '6px 0 0' }}>
-            {dist.FUNCTIONALLY_VERIFIED ?? 0} potwierdzonych testami, {dist.PARTIALLY_MIGRATED ?? 0} częściowo przeniesionych,{' '}
-            {dist.NOT_STARTED ?? 0} bez odpowiednika. Postęp ważony: <strong>{pct(k.progress)}</strong>.
-          </p>
-        </div>
-        <RunAnalysisButton label="Analizuj ponownie" />
-      </header>
+      <PageHeader
+        title={pageTitle('overview')}
+        subtitle={<>
+          {moved} of {k.source_features} features of application B have a full equivalent in A.
+          Weighted progress: <strong>{pct(k.progress)}</strong>.
+        </>}
+        context={d.latest_analysis && <AnalysisContext analysis={d.latest_analysis} prefix="Analysis from" />}
+        actions={<RunAnalysis />}
+      />
 
-      <section className="ov-statusbar" aria-label="Rozkład statusów migracji">
+      <section className="ov-statusbar" aria-label="Migration status distribution">
         <StatusBar dist={dist} />
-        <ul className="status-legend">
+        <StatGroup label="Features of B by status" cols={STATUS_ORDER.filter((s) => dist[s]).length}>
           {STATUS_ORDER.filter((s) => dist[s]).map((s) => (
-            <li key={s} title={STATUS_HINT[s]}>
-              <span className={`swatch st-${s}`} />
-              <span>{STATUS_LABEL[s]}</span>
-              <strong>{dist[s]}</strong>
-            </li>
+            <StatCard key={s} to={`../mapping?status=${s}`} tone={toneOf(s)} value={dist[s]}
+                      label={stateOf('status', s).label} title={STATUS_HINT[s]} />
           ))}
-        </ul>
+        </StatGroup>
       </section>
 
       <div className="ov-grid">
         <section className="frame">
-          <div className="fh">
-            <span className="fh-title"><Icon name="wait" size={20} /><h2>Czeka na Twoją decyzję</h2></span>
-            <Link to="mapping?review=1" className="link muted">Wszystkie ({k.review_pending}) ›</Link>
-          </div>
-          <div className="inner flush">
-            {review.data?.items.length ? (
-              <ul className="attention">
-                {review.data.items.map((m) => (
-                  <li key={m.id}>
-                    <Link to={`mapping?open=${m.id}`}>
-                      <span className="rnd"><Icon name="mapping" size={19} /></span>
-                      <span className="att-main">
-                        <span className="att-title">{m.source_feature.name}</span>
-                        <span className="att-sub" style={{ display: 'block' }}>
-                          → {m.candidates.map((c) => c.feature.name).join(', ') || 'brak odpowiednika'}
-                          {m.method === 'llm' ? ' · ocena LLM' : ''}
-                        </span>
-                      </span>
-                      <span className="btn ghost small">Zdecyduj</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted" style={{ padding: '14px 0' }}>Wszystkie niejednoznaczne mapowania mają decyzję.</p>
-            )}
-          </div>
+          <CardTitle icon="wait" title="Awaiting your decision" count={k.review_pending}
+                     actions={<Link to="../mapping?review=1" className="link muted">All &rsaquo;</Link>} />
+          <DataList
+            label="Mappings awaiting a decision"
+            columns={[{ width: 'minmax(0, 1fr)' }, { width: '90px', end: true }]}
+            rows={review.data?.items ?? []}
+            rowKey={(m) => m.id}
+            onOpen={(m) => navigate(`../mapping?open=${m.id}`)}
+            rowTitle={() => 'Open the mapping'}
+            cells={(m) => [
+              <RowMain lead={<IconTile icon="mapping" tone="wa" />} title={m.source_feature.name}
+                       meta={<>&rarr; {m.candidates.map((c) => c.feature.name).join(', ') || 'no equivalent'}{m.method === 'llm' ? ' · LLM assessment' : ''}</>} />,
+              <span className="btn ghost small">Decide</span>,
+            ]}
+            empty={<Empty icon="check" title="All ambiguous mappings have a decision" />}
+          />
         </section>
 
         <section className="frame">
-          <div className="fh">
-            <span className="fh-title"><Icon name="gaps" size={20} /><h2>Otwarte luki</h2></span>
-            <Link to="gaps" className="link muted">{k.open_gaps} ›</Link>
-          </div>
+          <CardTitle icon="gaps" title="Open gaps" count={k.open_gaps} actions={<Link to="../gaps" className="link muted">All &rsaquo;</Link>} />
           <div className="inner">
-            <div className="sev-row">
+            <StatGroup cols={4} label="Open gaps by severity">
               {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((s) => (
-                <Link key={s} to={`gaps?severity=${s}`} className={`sev-box sev-${s}`}>
-                  <span className="num">{d.gaps_by_severity?.[s] ?? 0}</span>
-                  <span className="small muted">{SEVERITY_LABEL[s]}</span>
-                </Link>
+                <StatCard key={s} to={`../gaps?severity=${s}`} tone={stateOf('severity', s).tone}
+                          value={d.gaps_by_severity?.[s] ?? 0} label={stateOf('severity', s).label} />
               ))}
-            </div>
+            </StatGroup>
             <ul className="cat-list">
               {Object.entries(d.gaps_by_category ?? {}).sort((a, b) => b[1] - a[1]).map(([c, n]) => (
-                <li key={c}><Link to={`gaps?category=${c}`}>{DIMENSION_LABEL[c] ?? c}</Link><span>{n}</span></li>
+                <li key={c}><Link to={`../gaps?category=${c}`}>{DIMENSION_LABEL[c] ?? c}</Link><span>{n}</span></li>
               ))}
             </ul>
           </div>
@@ -163,19 +145,16 @@ export function OverviewPage() {
       </div>
 
       <section className="frame">
-        <div className="fh">
-          <h2>Postęp według obszarów biznesowych</h2>
-          <span className="small muted">od najmniej zaawansowanych</span>
-        </div>
+        <CardTitle title="Progress by area" actions={<span className="small muted">least advanced first</span>} />
         <div className="inner flush">
           <table className="cap-table">
             <tbody>
               {d.capabilities?.map((c) => (
                 <tr key={c.name}>
-                  <th scope="row"><Link to={`mapping?capability=${encodeURIComponent(c.name)}`}>{c.name}</Link></th>
+                  <th scope="row"><Link to={`../mapping?capability=${encodeURIComponent(c.name)}`}>{c.name}</Link></th>
                   <td className="cap-bar"><StatusBar dist={c.statuses} /></td>
                   <td className="num-cell">{pct(c.progress)}</td>
-                  <td className="small muted">{c.features} funkcj.</td>
+                  <td className="small muted">{c.features} {c.features === 1 ? 'feature' : 'features'}</td>
                 </tr>
               ))}
             </tbody>
@@ -184,10 +163,7 @@ export function OverviewPage() {
       </section>
 
       <section className="frame">
-        <div className="fh">
-          <h2>Pokrycie według wymiarów</h2>
-          <CoverageLegend />
-        </div>
+        <CardTitle title="Coverage by dimension" actions={<CoverageLegend />} />
         <div className="inner">
           <div className="dim-grid">
             {DIMENSIONS.filter((dim) => d.coverage_by_dimension?.[dim]).map((dim) => {
@@ -201,7 +177,7 @@ export function OverviewPage() {
                       <span key={cv} className={`cv-${cv}`} style={{ flexGrow: c[cv] }} title={`${cv}: ${c[cv]}`} />
                     ) : null)}
                   </div>
-                  <span className="small muted">{c.FULL}/{total} pełne</span>
+                  <span className="small muted">{c.FULL}/{total} full</span>
                 </div>
               );
             })}
@@ -209,30 +185,19 @@ export function OverviewPage() {
         </div>
       </section>
 
-      <section className="ov-facts">
-        <div><span className="muted small">Ustalenia z dowodami</span><strong>{pct(k.evidence_ratio)}</strong></div>
-        <div><span className="muted small">Funkcjonalności w A</span><strong>{k.target_features}</strong></div>
-        <div><span className="muted small">Rekomendacje</span><strong>{k.recommendations}</strong></div>
+      <StatGroup label="Facts about the analysis">
+        <StatCard value={pct(k.evidence_ratio)} label="Findings with evidence" />
+        <StatCard value={k.target_features} label="Features in A" to="../features?side=A" />
+        <StatCard value={k.recommendations} label="Recommendations" to="../backlog" />
         {d.llm_usage && (
-          <div title="Szacunek wg cennika API Anthropic, bez rabatów; suma wszystkich analiz z LLM w projekcie">
-            <span className="muted small">Koszt LLM w projekcie</span>
-            <strong>{fmtUsd(d.llm_usage.cost_usd)}</strong>
-            <span className="small muted">
-              {fmtTokens(d.llm_usage.total_tokens)} tokenów · {d.llm_usage.analyses} anal. · ostatnia {fmtUsd(d.llm_usage.last_analysis_cost_usd)}
-            </span>
-          </div>
+          <StatCard value={fmtUsd(d.llm_usage.cost_usd)} label="LLM cost in project"
+                    title="Estimate based on Anthropic API pricing, excluding discounts; total of all LLM analyses in the project"
+                    sub={<>{fmtTokens(d.llm_usage.total_tokens)} tokens · {d.llm_usage.analyses} {d.llm_usage.analyses === 1 ? 'analysis' : 'analyses'} · last {fmtUsd(d.llm_usage.last_analysis_cost_usd)}</>} />
         )}
-        <div>
-          <span className="muted small">Analiza z {fmtDate(d.latest_analysis?.finished_at)}</span>
-          <span className="small mono">
-            B: {d.latest_analysis?.source_commits.map(shortSha).join(', ')}<br />
-            A: {d.latest_analysis?.target_commits.map(shortSha).join(', ')}
-          </span>
-        </div>
-      </section>
+      </StatGroup>
       <p className="footnote">
-        Status <StatusBadge status="FUNCTIONALLY_VERIFIED" /> nadaje wyłącznie pozytywny wynik testów uruchomionych na analizowanym
-        snapshotcie A. AI proponuje mapowania i luki — decyzje w przypadkach niejednoznacznych podejmuje człowiek.
+        The <Pill kind="status" value="FUNCTIONALLY_VERIFIED" /> status is granted only by a passing result of tests run against the analyzed
+        snapshot of A. AI proposes mappings and gaps — a human makes the decisions in ambiguous cases.
       </p>
     </div>
   );

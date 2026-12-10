@@ -33,18 +33,18 @@ OPERATION_SYNONYMS: list[list[str]] = [
 ]
 
 OPERATION_LABELS = {
-    "list": "lista",
-    "details": "szczegóły",
-    "create": "tworzenie",
-    "update": "edycja",
-    "delete": "usuwanie",
-    "export": "eksport",
+    "list": "list",
+    "details": "details",
+    "create": "create",
+    "update": "edit",
+    "delete": "delete",
+    "export": "export",
     "import": "import",
-    "history": "historia zmian",
-    "search": "wyszukiwanie",
-    "cancel": "anulowanie",
-    "generate": "generowanie",
-    "addresses": "adresy",
+    "history": "change history",
+    "search": "search",
+    "cancel": "cancel",
+    "generate": "generate",
+    "addresses": "addresses",
 }
 
 

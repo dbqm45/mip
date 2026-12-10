@@ -1,4 +1,4 @@
-"""Gap Analysis Agent: turns mapping coverage into gaps (missing / divergent / risky), per dimension."""
+﻿"""Gap Analysis Agent: turns mapping coverage into gaps (missing / divergent / risky), per dimension."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from ..enums import Coverage, Dimension, EvidenceKind, GapStatus, RelationType, 
 from ..models import Feature, FeatureMapping, Gap
 from .base import AgentContext
 from .contracts import GapProposal
+from .vocabulary import singular, split_tokens
 
 SEVERITY_NONE = {
     Dimension.FUNCTIONAL: Severity.HIGH,
@@ -23,23 +24,23 @@ SEVERITY_NONE = {
 DOWNGRADE = {Severity.CRITICAL: Severity.HIGH, Severity.HIGH: Severity.MEDIUM, Severity.MEDIUM: Severity.LOW, Severity.LOW: Severity.LOW}
 
 TEXT = {
-    Dimension.BACKEND: ("Brak logiki backendowej", "Logika serwisowa obsługująca funkcjonalność nie została odnaleziona w A."),
-    Dimension.API: ("Niezgodność kontraktu API", "Metody/endpointy z B nie mają pełnych odpowiedników w A."),
-    Dimension.FRONTEND: ("Brak widoku w UI", "Widok/ścieżka frontendowa z B nie ma odpowiednika w A."),
-    Dimension.DATA: ("Różnice w modelu danych", "Encje danych z B nie mają (pełnych) odpowiedników w A; możliwa transformacja lub utrata danych."),
-    Dimension.INTEGRATION: ("Brak integracji / przetwarzania asynchronicznego", "Kolejki, eventy lub zadania cykliczne z B nie są skonfigurowane w A."),
-    Dimension.SECURITY: ("Brak autoryzacji", "Endpointy w B są zabezpieczone regułami dostępu, w A nie wykryto analogicznej kontroli."),
-    Dimension.TESTING: ("Brak testów w A", "W B istnieją testy tej funkcjonalności, w A nie wykryto testów."),
+    Dimension.BACKEND: ("Missing backend logic", "The service logic that handles the feature was not found in A."),
+    Dimension.API: ("API contract mismatch", "Methods/endpoints from B do not have full counterparts in A."),
+    Dimension.FRONTEND: ("Missing UI view", "The frontend view/route from B has no equivalent in A."),
+    Dimension.DATA: ("Data model differences", "Data entities from B do not have (full) counterparts in A; data may need transformation or may be lost."),
+    Dimension.INTEGRATION: ("Missing integration / asynchronous processing", "Queues, events or scheduled jobs from B are not configured in A."),
+    Dimension.SECURITY: ("Missing authorization", "Endpoints in B are protected by access rules; no equivalent control was detected in A."),
+    Dimension.TESTING: ("Missing tests in A", "B has tests for this feature; no tests were detected in A."),
 }
 
 IMPACT = {
-    Dimension.BACKEND: ("Funkcjonalność nie zadziała po wyłączeniu B.", "Wymaga implementacji serwisu/handlera."),
-    Dimension.API: ("Klienci API mogą przestać działać.", "Zmiana kontraktu, możliwe adaptery lub wersjonowanie."),
-    Dimension.FRONTEND: ("Użytkownicy stracą dostęp do procesu w UI.", "Nowy widok/komponent i routing."),
-    Dimension.DATA: ("Ryzyko utraty lub niespójności danych.", "Migracja schematu i transformacja danych."),
-    Dimension.INTEGRATION: ("Procesy zależne od zdarzeń/kolejek mogą się zatrzymać.", "Konfiguracja brokerów, kolejek, jobów."),
-    Dimension.SECURITY: ("Ryzyko nieuprawnionego dostępu do danych.", "Reguły RBAC / polityki autoryzacji."),
-    Dimension.TESTING: ("Brak dowodu poprawnego działania.", "Testy integracyjne/kontraktowe/E2E."),
+    Dimension.BACKEND: ("The feature will not work once B is switched off.", "Requires implementing a service/handler."),
+    Dimension.API: ("API clients may stop working.", "Contract change; adapters or versioning may be needed."),
+    Dimension.FRONTEND: ("Users will lose access to the process in the UI.", "New view/component and routing."),
+    Dimension.DATA: ("Risk of data loss or inconsistency.", "Schema migration and data transformation."),
+    Dimension.INTEGRATION: ("Processes that depend on events/queues may stop.", "Configuration of brokers, queues and jobs."),
+    Dimension.SECURITY: ("Risk of unauthorized access to data.", "RBAC rules / authorization policies."),
+    Dimension.TESTING: ("No evidence of correct behavior.", "Integration/contract/E2E tests."),
 }
 
 
@@ -73,7 +74,7 @@ def _finding_line(f: dict) -> str:
     where = f"{f['source_path']}" + (f":{f['source_line']}" if f.get("source_line") else "")
     if f.get("target_path"):
         where += f" → {f['target_path']}" + (f":{f['target_line']}" if f.get("target_line") else "")
-    note = " (model sugeruje świadomą różnicę — zdecyduj w przeglądzie mapowania)" if f.get("intentional_difference_suspected") else ""
+    note = " (the model suggests a deliberate difference — decide in the mapping review)" if f.get("intentional_difference_suspected") else ""
     return f"- {f['description']} [{where}]{note}"
 
 
@@ -88,20 +89,109 @@ def _merge_findings(m: FeatureMapping, proposals: list[dict], start: int) -> Non
         sev = max((Severity(f["severity"]) for f in items), key=SEV_ORDER.index)
         refs = [{"kind": EvidenceKind.CODE, "path": f["source_path"], "line_start": f.get("source_line"),
                  "line_end": f.get("source_line"), "excerpt": f["description"][:200]} for f in items]
-        text = "Różnice wykryte w kodzie (LLM):\n" + "\n".join(_finding_line(f) for f in items)
+        heading = ("Behavioral differences detected in code:" if all(f.get("origin") == "behavior" for f in items)
+                   else "Differences detected in code (LLM):")
+        text = heading + "\n" + "\n".join(_finding_line(f) for f in items)
         if dim in existing:
             p = existing[dim]
             p["description"] = f"{p['description']}\n\n{text}"
             p["severity"] = max(Severity(p["severity"]), sev, key=SEV_ORDER.index)
             p["evidence"] = p["evidence"] + refs
         else:
-            title, _ = TEXT.get(Dimension(dim), ("Różnica w zachowaniu", ""))
-            bi, ti = IMPACT.get(Dimension(dim), ("Zachowanie w A różni się od B.", "Wymaga zmiany w A."))
+            title, _ = TEXT.get(Dimension(dim), ("Behavior difference", ""))
+            bi, ti = IMPACT.get(Dimension(dim), ("Behavior in A differs from B.", "Requires a change in A."))
             proposals.append({
                 "mapping_id": m.id, "category": Dimension(dim), "severity": sev,
-                "title": f"{title}: {src.name} (różnica w zachowaniu)", "description": text,
+                "title": f"{title}: {src.name} (behavior difference)", "description": text,
                 "business_impact": bi, "technical_impact": ti, "confidence": m.confidence, "evidence": refs,
             })
+
+
+def _head(name: str | None) -> str:
+    tokens = split_tokens(name or "")
+    return singular(tokens[-1]) if tokens else ""
+
+
+def _name_the_missing(m: FeatureMapping, proposals: list[dict], start: int) -> None:
+    """A data or integration gap says what is missing, by name and where it is in B, not only that something is (todo #21)."""
+    comp = m.source_feature.components or {}
+    targets = [t.target_feature for t in m.targets if t.target_feature is not None]
+    by_dim = {p["category"]: p for p in proposals[start:]}
+
+    def add(dim: Dimension, line: str, refs: list[dict]) -> None:
+        if p := by_dim.get(dim):
+            p["description"] = f"{p['description']}\n\n{line}"
+            p["evidence"] = p["evidence"] + refs
+
+    if Dimension.DATA in by_dim:
+        have = {_head(e.get("name")) for t in targets for e in (t.components or {}).get("data_entities", [])}
+        lost = [e for e in comp.get("data_entities", []) if _head(e.get("name")) not in have]
+        if lost:
+            add(Dimension.DATA, "In B, with no entity of the same name in A: "
+                + ", ".join(e["name"] + (f" (table {e['table']})" if e.get("table") else "") for e in lost),
+                [{"kind": EvidenceKind.SCHEMA, "path": e["file"], "line_start": e.get("line"), "line_end": e.get("line"),
+                  "excerpt": e["name"]} for e in lost])
+    if Dimension.INTEGRATION in by_dim:
+        have_types = Counter(i.get("type") for t in targets for i in (t.components or {}).get("integrations", []))
+        lost, seen = [], Counter()
+        for i in comp.get("integrations", []):
+            seen[i.get("type")] += 1
+            if seen[i.get("type")] > have_types.get(i.get("type"), 0):
+                lost.append(i)
+        if lost:
+            add(Dimension.INTEGRATION, "In B, with nothing of the same kind in A: "
+                + ", ".join(f"{i.get('name') or i.get('symbol')} ({i.get('type')})" for i in lost),
+                [{"kind": EvidenceKind.INTEGRATION, "path": i["file"], "line_start": i.get("line"), "line_end": i.get("line"),
+                  "excerpt": str(i.get("name") or i.get("symbol"))} for i in lost])
+
+    # the endpoints of B: what the API, backend and access gaps are about, with the line each is on
+    eps = [e for e in comp.get("api_endpoints", []) if e.get("file")]
+    target_eps = [e for t in targets for e in (t.components or {}).get("api_endpoints", [])]
+
+    def where(e: dict) -> str:
+        return f"{e.get('method')} {e.get('path')} ({e['file'].rsplit('/', 1)[-1]}:{e.get('line') or 1})"
+
+    def refs(items: list[dict]) -> list[dict]:
+        return [{"kind": EvidenceKind.API, "path": e["file"], "line_start": e.get("line"), "line_end": e.get("line"),
+                 "excerpt": f"{e.get('method')} {e.get('path')}"} for e in items]
+
+    if Dimension.API in by_dim:
+        have = {e.get("method") for e in target_eps}
+        lost = [e for e in eps if e.get("method") not in have]
+        if lost:
+            add(Dimension.API, "In B, with no operation of the same HTTP method in A: " + ", ".join(where(e) for e in lost), refs(lost))
+    if Dimension.BACKEND in by_dim and eps and not target_eps:
+        add(Dimension.BACKEND, "In B the feature is served by: " + ", ".join(where(e) for e in eps) + "; A has no endpoint for it.", refs(eps))
+    if Dimension.SECURITY in by_dim:
+        guarded = [e for e in eps if e.get("secured")]
+        if guarded:
+            add(Dimension.SECURITY, "In B these endpoints are protected by an access rule, and no endpoint in A is: "
+                + ", ".join(where(e) for e in guarded), refs(guarded))
+
+
+def _merge_contract(m: FeatureMapping, proposals: list[dict], start: int) -> None:
+    """Where the spec of B and its code disagree, the contract to rebuild is not known: that is a gap of its own (todo #20)."""
+    src = m.source_feature
+    contract = (src.components or {}).get("api_contract") or {}
+    lines = [f"- In the code but not in the spec: {', '.join(contract['undocumented'])}" if contract.get("undocumented") else None,
+             f"- In the spec but not served by the code: {', '.join(contract['unimplemented'])}" if contract.get("unimplemented") else None]
+    lines = [x for x in lines if x]
+    if not lines:
+        return
+    text = "The OpenAPI file of the repository and its code disagree:\n" + "\n".join(lines)
+    refs = _feature_evidence(src, {EvidenceKind.API})
+    existing = next((p for p in proposals[start:] if p["category"] == Dimension.API), None)
+    if existing:
+        existing["description"] = f"{existing['description']}\n\n{text}"
+        existing["evidence"] = existing["evidence"] + refs
+        return
+    bi, ti = IMPACT[Dimension.API]
+    proposals.append({
+        "mapping_id": m.id, "category": Dimension.API, "severity": Severity.MEDIUM,
+        "title": f"API spec and code disagree: {src.name}", "description": text,
+        "business_impact": bi, "technical_impact": "The contract to build in A has to be decided: the spec and the behaviour differ.",
+        "confidence": m.confidence, "evidence": refs,
+    })
 
 
 def analyze(ctx: AgentContext, project_id: str, mappings: list[FeatureMapping], previous_status: dict[tuple[str, str], str]) -> list[Gap]:
@@ -109,17 +199,17 @@ def analyze(ctx: AgentContext, project_id: str, mappings: list[FeatureMapping], 
     for m in mappings:
         src = m.source_feature
         if m.review_status == ReviewStatus.DIFFERENT_BY_DESIGN:
-            continue  # accepted difference: no gap
+            continue  # an intentional difference: no gap
         if m.relation_type == RelationType.NO_EQUIVALENT or m.review_status == ReviewStatus.REJECTED:
             proposals.append({
                 "mapping_id": m.id,
                 "category": Dimension.FUNCTIONAL,
                 "severity": Severity.HIGH,
-                "title": f"Brak odpowiednika: {src.name}",
-                "description": (f"Funkcjonalność „{src.name}” z aplikacji B nie ma potwierdzonego odpowiednika w A. "
+                "title": f"No equivalent: {src.name}",
+                "description": (f"The feature “{src.name}” from application B has no confirmed counterpart in A. "
                                 f"Zakres w B: {src.description or '-'}"),
-                "business_impact": "Funkcjonalność zostanie utracona po wyłączeniu aplikacji B.",
-                "technical_impact": "Wymagana pełna implementacja w A (backend, API, UI, dane wg zakresu).",
+                "business_impact": "The feature will be lost once application B is switched off.",
+                "technical_impact": "Full implementation required in A (backend, API, UI, data as per scope).",
                 "confidence": m.confidence,
                 "evidence": _feature_evidence(src),
             })
@@ -137,14 +227,16 @@ def analyze(ctx: AgentContext, project_id: str, mappings: list[FeatureMapping], 
                 "mapping_id": m.id,
                 "category": dim,
                 "severity": sev,
-                "title": f"{title}: {src.name}" + (" (częściowo)" if value == Coverage.PARTIAL else ""),
+                "title": f"{title}: {src.name}" + (" (partial)" if value == Coverage.PARTIAL else ""),
                 "description": desc,
                 "business_impact": bi,
                 "technical_impact": ti,
                 "confidence": m.confidence,
                 "evidence": _feature_evidence(src, DIM_EVIDENCE.get(dim)),
             })
+        _name_the_missing(m, proposals, start)
         _merge_findings(m, proposals, start)
+        _merge_contract(m, proposals, start)
 
     valid = ctx.validate(GapProposal, proposals)
     by_id = {m.id: m for m in mappings}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
@@ -18,7 +18,7 @@ from ..schemas import (
     RecommendationWithContext,
 )
 from ..services import status
-from .common import Paging, feature_ref, get_or_404
+from .common import Paging, audit_note, feature_ref, get_or_404
 
 router = APIRouter(tags=["gaps & recommendations"])
 
@@ -73,8 +73,9 @@ def get_gap(gap_id: str, db: Session = Depends(get_db)):
 
 
 @router.patch("/gaps/{gap_id}", response_model=GapDetail)
-def update_gap(gap_id: str, body: GapUpdate, db: Session = Depends(get_db)):
+def update_gap(gap_id: str, body: GapUpdate, request: Request, db: Session = Depends(get_db)):
     g = get_or_404(db, Gap, gap_id)
+    audit_note(request, f"gap {g.title}: {g.status} to {body.status}")
     g.status = body.status
     db.commit()
     return get_gap(gap_id, db)
@@ -86,10 +87,18 @@ def gap_recommendations(gap_id: str, db: Session = Depends(get_db)):
 
 
 @router.patch("/recommendations/{recommendation_id}", response_model=RecommendationOut)
-def update_recommendation(recommendation_id: str, body: RecommendationUpdate, db: Session = Depends(get_db)):
+def update_recommendation(recommendation_id: str, body: RecommendationUpdate, request: Request, db: Session = Depends(get_db)):
     r = get_or_404(db, Recommendation, recommendation_id)
+    changed = ", ".join(body.model_dump(exclude_unset=True))
+    audit_note(request, f"recommendation {r.title} edited: {changed}")
+    return apply_recommendation_update(r, body, db)
+
+
+def apply_recommendation_update(r: Recommendation, body: RecommendationUpdate, db: Session):
     for k, v in body.model_dump(exclude_unset=True).items():
-        setattr(r, k, v)
+        setattr(r, k, (v.strip() or None) if k == "ticket" and v is not None else v)
+    if body.priority is not None:
+        r.priority_by_hand = True
     db.commit()
     return r
 
@@ -98,6 +107,7 @@ def update_recommendation(recommendation_id: str, body: RecommendationUpdate, db
 def list_recommendations(
     project_id: str,
     priority: str | None = None,
+    category: str | None = None,
     status_: str | None = Query(None, alias="status"),
     assignee: str | None = None,
     paging: Paging = Depends(),
@@ -112,11 +122,14 @@ def list_recommendations(
             .where(FeatureMapping.analysis_run_id == run.id))
     if priority:
         stmt = stmt.where(Recommendation.priority.in_(priority.split(",")))
+    if category:  # the category of the gap the task comes from
+        stmt = stmt.where(Gap.category.in_(category.split(",")))
     if status_:
         stmt = stmt.where(Recommendation.status.in_(status_.split(",")))
     if assignee:
         stmt = stmt.where(Recommendation.assignee == assignee)
-    stmt = stmt.order_by(Recommendation.priority, Feature.business_capability, Recommendation.title)
+    # P1 first, and within a priority the most severe gaps first (Critical before High, and so on)
+    stmt = stmt.order_by(Recommendation.priority, SEVERITY_ORDER, Feature.business_capability, Recommendation.title)
     items, total = paging.apply(db, stmt)
     out = [
         RecommendationWithContext(

@@ -23,6 +23,12 @@ def _safe(fn: Callable[..., Any], *args: Any) -> None:
         log.exception("job %s failed", getattr(fn, "__name__", fn))
 
 
+def shutdown() -> None:
+    """The server is stopping: do not start what is still waiting. A job that is running goes on until the process ends;
+    it is marked as interrupted (services/liveness.py) so that nobody waits for it."""
+    _executor.shutdown(wait=False, cancel_futures=True)
+
+
 def submit(fn: Callable[..., Any], *args: Any) -> None:
     if settings.sync_jobs:
         _safe(fn, *args)

@@ -2,12 +2,31 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
-from .enums import AnalysisScope, AppRole, DecisionType, GapStatus, Priority, RecommendationStatus, RepoKind
+from .enums import (
+    Access,
+    AnalysisScope,
+    AppRole,
+    AssessmentOutcome,
+    Certainty,
+    PrerequisiteKind,
+    DecisionType,
+    FeatureKind,
+    GapStatus,
+    OwnerCertainty,
+    Priority,
+    QuestionWeight,
+    RecommendationStatus,
+    RepoKind,
+    RequirementDecision,
+    SunsetBlocker,
+    TransformationType,
+)
+from .services import trust
 
 T = TypeVar("T")
 
@@ -210,6 +229,11 @@ class EvidenceOut(ORM):
     excerpt: str | None
     snapshot_id: str | None
 
+    @computed_field  # where it comes from: code, specification, configuration, documentation or test
+    @property
+    def source_type(self) -> str:
+        return trust.source_type(self.kind, self.path)
+
 
 class FeatureOut(ORM):
     id: str
@@ -219,6 +243,7 @@ class FeatureOut(ORM):
     description: str | None
     business_capability: str | None
     status: str
+    kind: str = "OTHER"
     confidence: float
     components: dict[str, Any]
     active: bool
@@ -239,6 +264,15 @@ class FeatureCreate(BaseModel):
     name: str = Field(min_length=2, max_length=300)
     description: str | None = None
     business_capability: str | None = None
+    kind: FeatureKind = FeatureKind.OTHER
+
+
+class FeatureEdit(BaseModel):
+    """A correction. Only what is given is changed; an empty group takes the feature out of its group."""
+
+    name: str | None = Field(default=None, max_length=300)
+    business_capability: str | None = Field(default=None, max_length=200, description="The group (area); empty for none")
+    kind: FeatureKind | None = None
 
 
 # ---------------------------------------------------------------- mappings / decisions
@@ -266,10 +300,24 @@ class DecisionOut(ORM):
     decision: str
     comment: str | None
     reviewer: str
+    value: str | None = None
+    decided_targets: list[str] | None = None  # the targets a mapping decision was taken on
+    spent_seconds: int | None = None  # how long the person looked at it before deciding (as the interface measured)
     created_at: datetime
 
 
+class RequirementSummary(BaseModel):
+    id: str
+    transformation_type: str
+    transformation_proposed: bool
+    migration_status: str
+    lifecycle_state: str
+    outcome: str | None = None
+    blocker: str | None = None
+
+
 class MappingOut(BaseModel):
+    requirement: RequirementSummary | None = None
     id: str
     analysis_run_id: str
     source_feature: FeatureRef
@@ -284,6 +332,7 @@ class MappingOut(BaseModel):
     method: str | None = None
     findings: list[dict[str, Any]] = []
     llm_usage: dict[str, Any] | None = None
+    edge_status: str = "INFERRED"  # CONFIRMED (a person decided), CONFLICTING (something argues with it) or INFERRED (the tool's proposal)
 
 
 class MappingDetail(MappingOut):
@@ -296,6 +345,244 @@ class ReviewRequest(BaseModel):
     decision: DecisionType
     comment: str | None = Field(default=None, max_length=4000)
     reviewer: str | None = Field(default=None, max_length=200)
+    spent_seconds: int | None = Field(default=None, ge=0, le=86400, description="How long the person looked at it, as the interface measured")
+
+
+# ---------------------------------------------------------------- migration requirements
+
+
+class AssessmentOut(ORM):
+    id: str
+    analysis_run_id: str | None
+    outcome: str
+    confidence: float
+    rationale: str | None
+    differences: list[dict[str, Any]]
+    source_commits: list[str | None]
+    target_commits: list[str | None]
+    superseded_by: str | None
+    created_by: str | None
+    created_at: datetime
+
+
+class UserOut(ORM):
+    id: str
+    feature_id: str
+    user_group: str
+    access: str
+    certainty: str
+    source_note: str | None
+
+
+class UserPut(BaseModel):
+    user_group: str = Field(min_length=1, max_length=200, description="Who they are: a team, a role, a department")
+    access: Access = Access.READ
+    certainty: Certainty = Certainty.STATED
+    source_note: str | None = Field(default=None, max_length=2000)
+
+
+class UsageOut(ORM):
+    id: str
+    feature_id: str
+    actions: int
+    window_days: int
+    last_seen: date | None
+    certainty: str
+    source_note: str | None
+    created_by: str | None
+    created_at: datetime
+
+    @computed_field  # the signal in a sentence
+    @property
+    def said(self) -> str:
+        what = f"{self.actions} {'action' if self.actions == 1 else 'actions'} in the last {self.window_days} days"
+        return what + (f", last used {self.last_seen.isoformat()}" if self.last_seen else "")
+
+
+class UsagePut(BaseModel):
+    actions: int = Field(ge=0, le=10_000_000, description="How many times the feature was used in the window; 0 is an answer")
+    window_days: int = Field(ge=1, le=3660, description="The window the count is about, in days, up to today")
+    last_seen: date | None = None
+    certainty: Certainty = Certainty.STATED
+    source_note: str | None = Field(default=None, max_length=2000)
+
+
+class PrerequisiteOut(BaseModel):
+    id: str
+    requirement_id: str
+    title: str
+    kind: str
+    target_requirement_id: str | None
+    target_feature: str | None  # the name of the feature of the requirement it waits for
+    team: str | None
+    external_ref: str | None
+    who: str  # whose work it is
+    status: str  # as it stands now: a requirement it waits for ends it by being accepted
+    certainty: str
+    holds: bool  # does it hold the requirement back now
+    source_note: str | None
+    closing_note: str | None
+
+
+class PrerequisiteCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=300, description="What it waits for")
+    kind: PrerequisiteKind
+    target_requirement_id: str | None = Field(default=None, description="For another requirement of the project")
+    team: str | None = Field(default=None, max_length=200, description="For other work: whose it is")
+    external_ref: str | None = Field(default=None, max_length=300, description="A Jira key or a link, typed by hand")
+    certainty: Certainty = Certainty.STATED
+    source_note: str | None = Field(default=None, max_length=2000)
+
+
+class PrerequisiteDone(BaseModel):
+    note: str = Field(min_length=1, max_length=4000, description="What was done, and where it can be seen")
+
+
+class PrerequisiteDrop(BaseModel):
+    reason: str = Field(min_length=1, max_length=4000)
+
+
+class VariantOut(ORM):
+    id: str
+    requirement_id: str
+    name: str
+    outcome: str | None
+    rationale: str | None
+    verdict: str = "UNKNOWN"  # the verdict of this variant alone
+    verdict_reason: str = ""
+    open_questions: int = 0
+    blocking_questions: int = 0
+
+
+class VariantCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100, description="A context of the requirement, for example Transit")
+
+
+class VariantAssess(BaseModel):
+    outcome: AssessmentOutcome | None = Field(default=None, description="Empty takes the judgement back")
+    rationale: str | None = Field(default=None, max_length=4000)
+
+
+class RequirementOut(BaseModel):
+    id: str
+    project_id: str
+    feature: FeatureRef
+    capability: str | None
+    transformation_type: str
+    transformation_proposed: bool
+    migration_status: str
+    lifecycle_state: str
+    acceptance_criteria: list[str]
+    rationale: str | None
+    retirement: dict[str, Any] | None
+    deviations: list[dict[str, Any]]
+    blocker: str | None
+    needs_input_from: str | None
+    scope: str
+    scope_reason: str | None
+    sunset_blocker: str
+    sunset_blocker_reason: str | None
+    owner_team: str | None
+    owner_source: str | None
+    owner_certainty: str
+    open_questions: int  # all open questions of the requirement
+    blocking_questions: int  # the ones that hold it back (the verdict says who is awaited)
+    verdict: str
+    verdict_reason: str
+    inventory: dict[str, Any] | None = None  # what an inventory table said about it: priority, dependencies, notes; unverified
+    variants: list[VariantOut] = []  # when there are any, the verdict is the worst of theirs
+    feature_kind: str = "OTHER"  # view, process or other
+    feature_manual: bool = False  # added by hand or imported: its name and group can be corrected
+    users: list[UserOut] = []  # who uses the feature and what they may do there
+    usage: list[UsageOut] = []  # how much it is still used, as somebody said it: the newest first, up to five
+    prerequisites: list[PrerequisiteOut] = []  # what it waits for that a person declared
+    approved_by: str | None
+    approved_role: str | None
+    approved_at: datetime | None
+    outcome: str | None
+    outcome_rationale: str | None
+    open_gaps: int
+
+
+class QuestionOut(ORM):
+    id: str
+    project_id: str
+    requirement_id: str
+    gap_id: str | None
+    variant_id: str | None = None
+    text: str
+    asked_of: str
+    weight: str
+    status: str
+    due: datetime | None
+    external_ref: str | None
+    answer: str | None
+    answer_source: str | None
+    answered_by: str | None
+    answered_at: datetime | None
+    drop_reason: str | None
+    created_by: str | None
+    created_at: datetime
+
+
+class QuestionCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    asked_of: str = Field(min_length=1, max_length=200, description="A person or a team")
+    weight: QuestionWeight = QuestionWeight.BLOCKING
+    due: datetime | None = None
+    external_ref: str | None = Field(default=None, max_length=300, description="A Jira key or a link, typed by hand")
+    gap_id: str | None = None
+    variant_id: str | None = Field(default=None, description="Holds back only this variant of the requirement")
+
+
+class QuestionAnswer(BaseModel):
+    answer: str = Field(min_length=1, max_length=4000)
+    source: str = Field(min_length=1, max_length=300, description="Where the answer comes from: a person, a page, a meeting")
+
+
+class QuestionDrop(BaseModel):
+    reason: str = Field(min_length=1, max_length=4000)
+
+
+class AssessmentRecord(BaseModel):
+    outcome: AssessmentOutcome
+    rationale: str = Field(min_length=1, max_length=4000)
+
+
+class InventoryImport(BaseModel):
+    table: str = Field(min_length=1, max_length=2_000_000, description="The table as text: a header row, then one row per item")
+    mapping: dict[str, str] | None = Field(default=None, description="Which header is which field; what is not given is read from the headers")
+    carry_group: bool = True
+    default_kind: FeatureKind = FeatureKind.OTHER
+    leave_out_groups: list[str] = []
+    leave_out_reason: str | None = Field(default=None, max_length=4000)
+    dry_run: bool = False
+
+
+class RequirementDetail(RequirementOut):
+    assessments: list[AssessmentOut]
+    decisions: list[DecisionOut]
+    questions: list[QuestionOut] = []
+
+
+class RequirementDecisionRequest(BaseModel):
+    decision: RequirementDecision
+    comment: str | None = Field(default=None, max_length=4000)
+    reviewer: str | None = Field(default=None, max_length=200)
+    # APPROVE_REQUIREMENT
+    transformation_type: TransformationType | None = None
+    acceptance_criteria: list[str] | None = None
+    # RETIRE_BY_DESIGN
+    impact: str | None = Field(default=None, max_length=4000)
+    # ACCEPT_DEVIATION
+    category: str | None = Field(default=None, max_length=64)
+    # BLOCK
+    needs_input_from: str | None = Field(default=None, max_length=200)
+    # SET_SUNSET_BLOCKER (the comment is the criterion the answer rests on)
+    sunset_blocker: SunsetBlocker | None = None
+    # SET_OWNER (a person's entry; the certainty is required, so a guess is never recorded as a fact)
+    owner_team: str | None = Field(default=None, max_length=200)
+    owner_certainty: OwnerCertainty | None = None
 
 
 # ---------------------------------------------------------------- gaps / recommendations
@@ -309,6 +596,7 @@ class RecommendationOut(ORM):
     priority: str
     status: str
     assignee: str | None
+    ticket: str | None = None
     acceptance_criteria: list[str]
     suggested_tests: list[str]
     dependencies: list[str]
@@ -325,6 +613,7 @@ class RecommendationWithContext(RecommendationOut):
 class RecommendationUpdate(BaseModel):
     status: RecommendationStatus | None = None
     assignee: str | None = None
+    ticket: str | None = Field(None, max_length=500)  # "" clears it
     priority: Priority | None = None
 
 

@@ -1,0 +1,23 @@
+# What a build does not need, and what must never end up in an image: local databases, caches, secrets of a developer.
+.git
+.github
+.idea
+.claude
+.githooks
+todo
+docs
+
+# local state of the backend (the demo and the working databases, clones of repositories, the virtual environment)
+**/.venv
+**/.mip-work
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/__pycache__
+**/.pytest_cache
+backend/.env*
+
+# local state of the interface (the build is made inside the image)
+**/node_modules
+frontend/dist
+frontend/*.tsbuildinfo

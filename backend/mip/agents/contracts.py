@@ -41,6 +41,7 @@ class DiscoveredFeature(BaseModel):
     tests: list[dict] = []
     services: list[str] = []
     secured: bool = False
+    api_contract: dict[str, list[str]] = {}  # what the spec and the code disagree on: "unimplemented", "undocumented"
     evidence: list[EvidenceRef] = Field(min_length=1)  # a finding without evidence is not accepted
     confidence: float = Field(ge=0, le=1)
 

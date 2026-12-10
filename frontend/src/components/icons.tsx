@@ -3,6 +3,8 @@
 const PATHS: Record<string, string[]> = {
   overview: ['M4 13h4l1.5 3h5L16 13h4', 'M5 5h14l1 8v6H4v-6z'],
   mapping: ['M4 7h11l-3-3', 'M20 17H9l3 3', 'M15 7l-3 3', 'M9 17l3-3'],
+  compare: ['M3 5h7v14H3z', 'M14 5h7v14h-7z', 'M10 12h4'],
+  architecture: ['M4 4h6v5H4z', 'M14 4h6v5h-6z', 'M9 15h6v5H9z', 'M7 9v3h10V9', 'M12 12v3'],
   features: ['M8 6h12M8 12h12M8 18h12', 'M4 6h.01M4 12h.01M4 18h.01'],
   gaps: ['M12 4 3 20h18z', 'M12 10v4', 'M12 17h.01'],
   backlog: ['M9 6h11M9 12h11M9 18h11', 'M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2'],
@@ -27,6 +29,10 @@ const PATHS: Record<string, string[]> = {
   file: ['M7 3h7l5 5v13H7z', 'M14 3v5h5'],
   repo: ['M6 3h12v18l-6-4-6 4z'],
   download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  home: ['M4 11l8-7 8 7', 'M6 10v10h12V10', 'M10 20v-5h4v5'],
+  inbox: ['M4 13l2-8h12l2 8', 'M4 13v6h16v-6', 'M4 13h5l1 2h4l1-2h5'],
+  flag: ['M5 21V4', 'M5 4h12l-2.5 4L17 12H5'],
+  timeline: ['M6 3v18', 'M11 7h9', 'M11 12h6', 'M11 17h9'],
   coin: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', 'M14.5 9.5c-.5-1-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.6 2.5 2 2.5.9 2.5 2-1 2-2.5 2c-1.2 0-2.1-.6-2.6-1.6', 'M12 6.5v1.5M12 16v1.5'],
 };
 
@@ -50,9 +56,9 @@ export function MipMark({ size = 38 }: { size?: number }) {
   return (
     <span className="mip-mark" style={{ width: size, height: size }} aria-hidden>
       <svg width={size * 0.6} height={size * 0.6} viewBox="0 0 24 24" fill="none">
-        <rect x="2" y="6" width="8" height="12" rx="2.5" fill="#e4e4e9" />
-        <path d="M10 12h5" stroke="#5b4fd6" strokeWidth="2" strokeLinecap="round" />
-        <path d="m13 9.5 2.5 2.5-2.5 2.5" stroke="#5b4fd6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="2" y="6" width="8" height="12" rx="2.5" fill="#e4e1db" />
+        <path d="M10 12h5" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
+        <path d="m13 9.5 2.5 2.5-2.5 2.5" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
         <rect x="15.5" y="6" width="6.5" height="12" rx="2.5" fill="#111114" />
       </svg>
     </span>

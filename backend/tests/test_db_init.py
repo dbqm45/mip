@@ -14,7 +14,7 @@ def test_old_readonly_database_gives_clear_error(tmp_path):
     con.commit()
     con.close()
     ro = create_engine(f"sqlite:///file:{path}?mode=ro&uri=true")
-    with pytest.raises(DatabaseNotWritable, match="tylko do odczytu"):
+    with pytest.raises(DatabaseNotWritable, match="is read-only"):
         _init(ro)
 
 

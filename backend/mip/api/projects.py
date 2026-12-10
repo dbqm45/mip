@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..db import get_db
 from ..enums import AppRole, JobStatus, MigrationStatus
 from ..models import AnalysisRun, Application, Feature, Project, Repository, RepositorySnapshot
@@ -22,10 +24,17 @@ from ..schemas import (
     ScanRequest,
     SnapshotOut,
 )
-from ..services import jobs, orchestrator
-from .common import ApiError, current_user, get_or_404
+from ..services import closure, jobs, liveness, orchestrator, scan_coverage, scanner
+from .common import ROLE_DOMAIN_EXPERT, ApiError, audit_note, current_user, get_or_404, require_role
 
 router = APIRouter(tags=["projects"])
+
+
+def _require_open(db: Session, project_id: str) -> None:
+    try:
+        closure.require_open(get_or_404(db, Project, project_id))
+    except closure.ClosureError as exc:
+        raise ApiError(exc.status_code, exc.code, exc.message) from exc
 
 
 def _progress(db: Session, project_id: str) -> tuple[int, float | None]:
@@ -73,17 +82,51 @@ def get_project(project_id: str, db: Session = Depends(get_db)):
 
 
 @router.patch("/projects/{project_id}", response_model=ProjectOut)
-def update_project(project_id: str, body: ProjectUpdate, db: Session = Depends(get_db)):
+def update_project(project_id: str, body: ProjectUpdate, request: Request, db: Session = Depends(get_db)):
     p = get_or_404(db, Project, project_id)
+    changed = ", ".join(body.model_dump(exclude_unset=True))
+    audit_note(request, f"project {p.name} edited: {changed}")
+    shut = closure.closed(p)
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(p, k, v)
+    if shut:  # a closed migration is not opened again by writing the configuration over it
+        p.config = {**(p.config or {}), closure.KEY: shut}
     db.commit()
     return p
 
 
+class CloseBody(BaseModel):
+    confirm: str  # the name of the project
+    reason: str | None = Field(default=None, max_length=2000)
+
+
+@router.get("/projects/{project_id}/closure")
+def get_closure(project_id: str, db: Session = Depends(get_db)):
+    info = closure.closed(get_or_404(db, Project, project_id))
+    return {"closed": info is not None, **(info or {})}
+
+
+@router.post("/projects/{project_id}/closure")
+def close_migration(project_id: str, body: CloseBody, request: Request, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    """Close the migration: the raw fragments of code are removed, what was decided stays. It can not be undone, so it is asked for by
+    the name of the project, and by a domain expert."""
+    p = get_or_404(db, Project, project_id)
+    audit_note(request, f"project {p.name} closed")
+    require_role(request, ROLE_DOMAIN_EXPERT)
+    try:
+        info = closure.close(db, p, confirm=body.confirm, by=user, reason=body.reason)
+    except closure.ClosureError as exc:
+        db.rollback()
+        raise ApiError(exc.status_code, exc.code, exc.message) from exc
+    db.commit()
+    return {"closed": True, **info}
+
+
 @router.delete("/projects/{project_id}", status_code=204)
-def delete_project(project_id: str, db: Session = Depends(get_db)):
-    db.delete(get_or_404(db, Project, project_id))
+def delete_project(project_id: str, request: Request, db: Session = Depends(get_db)):
+    p = get_or_404(db, Project, project_id)
+    audit_note(request, f"project {p.name} deleted")
+    db.delete(p)
     db.commit()
 
 
@@ -111,12 +154,40 @@ def get_application(application_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/applications/{application_id}", status_code=204)
-def delete_application(application_id: str, db: Session = Depends(get_db)):
-    db.delete(get_or_404(db, Application, application_id))
+def delete_application(application_id: str, request: Request, db: Session = Depends(get_db)):
+    a = get_or_404(db, Application, application_id)
+    audit_note(request, f"application {a.name} ({a.role}) deleted")
+    db.delete(a)
     db.commit()
 
 
 # ---------------------------------------------------------------- repositories
+
+
+@router.get("/projects/{project_id}/secret-findings")
+def secret_findings(project_id: str, db: Session = Depends(get_db)):
+    """Where the last completed scan of each repository found what looks like a secret: file, line and kind, never the value."""
+    get_or_404(db, Project, project_id)
+    rows, unscanned = [], []
+    for app in db.scalars(select(Application).where(Application.project_id == project_id).order_by(Application.role.desc(), Application.name)):
+        for repo in app.repositories:
+            snap = db.scalars(select(RepositorySnapshot).where(RepositorySnapshot.repository_id == repo.id,
+                                                              RepositorySnapshot.status == JobStatus.COMPLETED)
+                              .order_by(RepositorySnapshot.created_at.desc()).limit(1)).first()
+            if snap is None:
+                unscanned.append(repo.name)
+                continue
+            rows.extend({"repository": repo.name, "application": app.name, "role": app.role, "file": a["file"], "line": a.get("line"),
+                         "kind": a.get("name"), "commit": snap.commit_sha}
+                        for a in snap.artifacts or [] if a.get("kind") == "secret")
+    rows.sort(key=lambda r: (r["repository"], r["file"], r["line"] or 0, r["kind"] or ""))
+    return {"total": len(rows), "findings": rows, "not_scanned": unscanned}
+
+
+@router.get("/repositories/{repository_id}/readability")
+def repository_readability(repository_id: str, db: Session = Depends(get_db)):
+    """What the last scan of the repository could read and what it could not, in words."""
+    return scan_coverage.build(db, get_or_404(db, Repository, repository_id))
 
 
 def _repo_out(db: Session, r: Repository) -> RepositoryOut:
@@ -130,6 +201,13 @@ def _repo_out(db: Session, r: Repository) -> RepositoryOut:
 @router.post("/applications/{application_id}/repositories", response_model=RepositoryOut, status_code=201)
 def create_repository(application_id: str, body: RepositoryCreate, db: Session = Depends(get_db), user: str = Depends(current_user)):
     get_or_404(db, Application, application_id)
+    if not settings.allow_local_paths and not scanner.is_remote(body.provider_url):
+        raise ApiError(422, "local_path_not_allowed",
+                       "Give the repository as a git URL (https://… or ssh); local paths are switched off on this server (MIP_ALLOW_LOCAL_PATHS=false)")
+    try:
+        scanner.check_repository_allowed(body.provider_url)
+    except scanner.RepositoryNotAllowed as e:
+        raise ApiError(422, "repository_not_allowed", str(e)) from e
     r = Repository(application_id=application_id, name=body.name, provider_url=body.provider_url,
                    default_branch=body.default_branch, kind=body.kind, created_by=user)
     db.add(r)
@@ -145,14 +223,18 @@ def list_repositories(application_id: str, db: Session = Depends(get_db)):
 
 
 @router.delete("/repositories/{repository_id}", status_code=204)
-def delete_repository(repository_id: str, db: Session = Depends(get_db)):
-    db.delete(get_or_404(db, Repository, repository_id))
+def delete_repository(repository_id: str, request: Request, db: Session = Depends(get_db)):
+    r = get_or_404(db, Repository, repository_id)
+    audit_note(request, f"repository {r.name} deleted")
+    db.delete(r)
     db.commit()
 
 
 @router.post("/repositories/{repository_id}/scans", response_model=Accepted, status_code=202)
 def start_scan(repository_id: str, body: ScanRequest | None = None, db: Session = Depends(get_db), user: str = Depends(current_user)):
     r = get_or_404(db, Repository, repository_id)
+    _require_open(db, r.application.project_id)
+    liveness.recover_interrupted(db)
     busy = db.scalars(select(RepositorySnapshot).where(
         RepositorySnapshot.repository_id == r.id,
         RepositorySnapshot.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))).first()

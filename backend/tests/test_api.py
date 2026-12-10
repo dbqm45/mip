@@ -1,4 +1,8 @@
+import sys
 API = "/api/v1"
+PY = sys.executable.replace("\\", "/")
+PASS_CMD = f"\"{PY}\" -c \"raise SystemExit(0)\""
+FAIL_CMD = f"\"{PY}\" -c \"raise SystemExit(1)\""
 
 
 def _features(client, app_id):
@@ -32,7 +36,7 @@ def test_analysis_completed_with_reproducibility_data(client, demo):
     assert run["config"]["prompt_versions"]["semantic_mapping"]
     agents = client.get(f"{API}/analysis-runs/{demo['analysis_id']}/agents").json()
     assert [a["agent_name"] for a in agents] == [
-        "architecture_discovery", "feature_discovery", "semantic_mapping", "gap_analysis", "recommendation"]
+        "architecture_discovery", "feature_discovery", "semantic_mapping", "behavioral_analysis", "gap_analysis", "recommendation"]
     assert all(a["status"] == "COMPLETED" for a in agents)
 
 
@@ -42,6 +46,8 @@ def test_feature_discovery_has_evidence(client, demo):
     detail = client.get(f"{API}/features/{src['customer.export']['id']}").json()
     kinds = {e["kind"] for e in detail["evidence"]}
     assert {"API", "INTEGRATION"} <= kinds
+    parts = detail["description"].split("; ")
+    assert any(p.startswith("API: ") for p in parts) and any(p.startswith("Integration: ") for p in parts)
     assert all(e["path"] and e["commit_sha"] for e in detail["evidence"])
 
 
@@ -70,6 +76,46 @@ def test_gaps_and_recommendations(client, demo):
     assert r.json()["status"] == "APPROVED"
 
 
+def test_backlog_is_ordered_by_priority_then_gap_severity(client, demo):
+    from mip.db import SessionLocal
+    from mip.models import Gap, Recommendation
+
+    pid = demo["project"]["id"]
+    url = f"{API}/projects/{pid}/recommendations?limit=500"
+    rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    items = client.get(url).json()["items"]
+    keys = [(i["priority"], rank[i["gap_severity"]]) for i in items]
+    assert len(items) > 1
+    assert keys == sorted(keys), "P1 first; within a priority, Critical before High before Medium before Low"
+
+    # Force a conflict with the alphabetical order: the last P1 item gets the most severe gap.
+    last_p1 = [i for i in items if i["priority"] == "P1"][-1]
+    with SessionLocal() as db:
+        gap = db.get(Recommendation, last_p1["id"]).gap
+        before, gap.severity = gap.severity, "CRITICAL"
+        db.commit()
+        gap_id = gap.id
+    n_critical = sum(1 for i in items if i["priority"] == "P1" and i["gap_severity"] == "CRITICAL") + 1
+    try:
+        top = client.get(url).json()["items"][:n_critical]
+        assert all(i["gap_severity"] == "CRITICAL" for i in top)
+        assert last_p1["id"] in {i["id"] for i in top}, "a Critical gap comes before the High ones of the same priority"
+    finally:
+        with SessionLocal() as db:
+            db.get(Gap, gap_id).severity = before
+            db.commit()
+
+
+def test_backlog_filters_by_gap_category(client, demo):
+    pid = demo["project"]["id"]
+    everything = client.get(f"{API}/projects/{pid}/recommendations?limit=500").json()["items"]
+    category = everything[0]["gap_category"]
+    only = client.get(f"{API}/projects/{pid}/recommendations?limit=500&category={category}").json()["items"]
+    assert only and all(i["gap_category"] == category for i in only)
+    assert len(only) == sum(1 for i in everything if i["gap_category"] == category)
+    assert client.get(f"{API}/projects/{pid}/recommendations?category=NO_SUCH").json()["items"] == []
+
+
 def test_review_flow_and_status(client, demo):
     pid = demo["project"]["id"]
     m = _mapping_for(client, pid, "customer.list")
@@ -83,7 +129,7 @@ def test_review_flow_and_status(client, demo):
     h = _mapping_for(client, pid, "customer.history")
     assert client.post(f"{API}/mappings/{h['id']}/review", json={"decision": "DIFFERENT_BY_DESIGN"}).status_code == 422
     r = client.post(f"{API}/mappings/{h['id']}/review",
-                    json={"decision": "DIFFERENT_BY_DESIGN", "comment": "Historia tylko w API, decyzja PO"})
+                    json={"decision": "DIFFERENT_BY_DESIGN", "comment": "History only in the API, PO decision"})
     assert r.json()["source_feature"]["status"] == "DIFFERENT_BY_DESIGN"
     decisions = client.get(f"{API}/projects/{pid}/decisions").json()
     assert {d["reviewer"] for d in decisions} >= {"architect"}
@@ -97,18 +143,18 @@ def test_verified_status_only_from_passing_tests(client, demo):
     repo = demo["repos"]["account-service"]["id"]
     # failing test → not verified
     r = client.post(f"{API}/features/{tgt['account.details']['id']}/verification-runs",
-                    json={"repository_id": repo, "command": "false"})
+                    json={"repository_id": repo, "command": FAIL_CMD})
     assert r.status_code == 202
     assert client.get(f"{API}/verification-runs/{r.json()['id']}").json()["result"] == "FAILED"
     assert _mapping_for(client, pid, "customer.details")["source_feature"]["status"] == "IMPLEMENTED"
     # passing test on the analysed snapshot → FUNCTIONALLY_VERIFIED
     r = client.post(f"{API}/features/{tgt['account.details']['id']}/verification-runs",
-                    json={"repository_id": repo, "command": "true"})
+                    json={"repository_id": repo, "command": PASS_CMD})
     assert client.get(f"{API}/verification-runs/{r.json()['id']}").json()["result"] == "PASSED"
     assert _mapping_for(client, pid, "customer.details")["source_feature"]["status"] == "FUNCTIONALLY_VERIFIED"
     # verification against a source (B) repository is refused
     bad = client.post(f"{API}/features/{tgt['account.details']['id']}/verification-runs",
-                      json={"repository_id": demo["repos"]["customer-service"]["id"], "command": "true"})
+                      json={"repository_id": demo["repos"]["customer-service"]["id"], "command": PASS_CMD})
     assert bad.status_code == 422
 
 

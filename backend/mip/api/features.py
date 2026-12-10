@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -16,19 +16,43 @@ from ..enums import (
     ReviewStatus,
     Severity,
 )
-from ..models import Application, Decision, Evidence, Feature, FeatureMapping, Gap, MappingTarget, Project, Recommendation
+from ..models import (
+    Application,
+    Decision,
+    Evidence,
+    Feature,
+    FeatureMapping,
+    Gap,
+    MappingTarget,
+    MigrationRequirement,
+    Project,
+    Recommendation,
+)
 from ..schemas import (
     DecisionOut,
     FeatureCreate,
     FeatureDetail,
+    FeatureEdit,
     FeatureOut,
     MappingDetail,
     MappingOut,
     Page,
+    RequirementSummary,
     ReviewRequest,
 )
-from ..services import status
-from .common import ApiError, Paging, current_user, evidence_out, get_or_404, mapping_out
+from ..services import capabilities, decision_carry, feature_edit, requirements, review_time, status
+from .common import (
+    ROLE_DOMAIN_EXPERT,
+    ApiError,
+    Paging,
+    acting_as,
+    audit_note,
+    current_user,
+    evidence_out,
+    get_or_404,
+    mapping_out,
+    require_role,
+)
 
 router = APIRouter(tags=["features & mapping"])
 
@@ -74,10 +98,27 @@ def create_manual_feature(application_id: str, body: FeatureCreate, db: Session 
     if db.scalars(select(Feature).where(Feature.application_id == application_id, Feature.key == body.key)).first():
         raise ApiError(409, "duplicate_key", "Feature with this key already exists")
     f = Feature(application_id=application_id, key=body.key, name=body.name, description=body.description,
-                business_capability=body.business_capability, manual=True, confidence=1.0, components={}, created_by=user)
+                business_capability=body.business_capability, kind=body.kind, manual=True, confidence=1.0, components={},
+                created_by=user)
     db.add(f)
     db.commit()
     return _feature_out(f, 0)
+
+
+@router.patch("/features/{feature_id}", response_model=FeatureOut)
+def edit_feature(feature_id: str, body: FeatureEdit, request: Request, db: Session = Depends(get_db), user: str = Depends(current_user)):
+    """Correct the name, the group or the kind (view or process) of a feature. For a domain expert; the name and group of a
+    feature found in the code cannot be corrected, since every analysis writes them again."""
+    f = get_or_404(db, Feature, feature_id)
+    audit_note(request, f"Correction of the feature {f.name}")
+    require_role(request, ROLE_DOMAIN_EXPERT)
+    try:
+        feature_edit.edit(db, f, fields={k: getattr(body, k) for k in body.model_fields_set}, by=user)
+    except feature_edit.FeatureEditError as exc:
+        db.rollback()
+        raise ApiError(exc.status_code, exc.code, exc.message) from exc
+    db.commit()
+    return _feature_out(f, db.scalar(select(func.count()).select_from(Evidence).where(Evidence.feature_id == f.id)) or 0)
 
 
 @router.get("/features/{feature_id}", response_model=FeatureDetail)
@@ -95,6 +136,13 @@ def get_feature(feature_id: str, db: Session = Depends(get_db)):
             FeatureMapping.analysis_run_id == run.id, MappingTarget.target_feature_id == f.id)).all()
         out.mapped_from = [{"mapping_id": r.id, "feature_id": r.source_feature.id, "name": r.source_feature.name,
                             "status": r.source_feature.status} for r in rev]
+    return out
+
+
+def _with_requirement(db: Session, out: MappingOut) -> MappingOut:
+    req = db.scalars(select(MigrationRequirement).where(MigrationRequirement.source_feature_id == out.source_feature.id)).first()
+    if req is not None:
+        out.requirement = RequirementSummary(**requirements.summary(db, req))
     return out
 
 
@@ -136,14 +184,15 @@ def list_mappings(
         stmt = stmt.where(func.lower(Feature.name).like(f"%{q.lower()}%"))
     stmt = stmt.order_by(Feature.business_capability, Feature.key)
     items, total = paging.apply(db, stmt)
-    return Page(items=[mapping_out(m) for m in items], total=total, page=paging.page, limit=paging.limit)
+    return Page(items=[_with_requirement(db, mapping_out(m)) for m in items], total=total, page=paging.page, limit=paging.limit)
 
 
 @router.get("/mappings/{mapping_id}", response_model=MappingDetail)
 def get_mapping(mapping_id: str, db: Session = Depends(get_db)):
     m = get_or_404(db, FeatureMapping, mapping_id)
-    base = mapping_out(m)
-    decisions = db.scalars(select(Decision).where(Decision.source_feature_id == m.source_feature_id)
+    base = _with_requirement(db, mapping_out(m))
+    decisions = db.scalars(select(Decision).where(Decision.source_feature_id == m.source_feature_id,
+                                                  Decision.requirement_id.is_(None))
                            .order_by(Decision.created_at.desc())).all()
     tgt_ev = {t.target_feature.id: evidence_out(t.target_feature.evidence) for t in m.targets if t.target_feature}
     return MappingDetail(**base.model_dump(), decisions=[DecisionOut.model_validate(d) for d in decisions],
@@ -151,13 +200,25 @@ def get_mapping(mapping_id: str, db: Session = Depends(get_db)):
 
 
 @router.post("/mappings/{mapping_id}/review", response_model=MappingDetail)
-def review_mapping(mapping_id: str, body: ReviewRequest, db: Session = Depends(get_db), user: str = Depends(current_user)):
+def review_mapping(mapping_id: str, body: ReviewRequest, request: Request, db: Session = Depends(get_db),
+                   user: str = Depends(current_user)):
     m = get_or_404(db, FeatureMapping, mapping_id)
-    reviewer = body.reviewer or user
+    audit_note(request, f"{body.decision} on the mapping of {m.source_feature.name}")
+    if body.decision == DecisionType.DIFFERENT_BY_DESIGN:  # a departure from the requirement: for a domain expert
+        require_role(request, ROLE_DOMAIN_EXPERT)
+    return apply_review(mapping_id, body, db, user)
+
+
+def apply_review(mapping_id: str, body: ReviewRequest, db: Session, user: str):
+    """The decision itself, without the checks of a request (the demo data is made by the application, not by a person)."""
+    m = get_or_404(db, FeatureMapping, mapping_id)
+    reviewer = acting_as(user, body.reviewer)
     if body.decision == DecisionType.DIFFERENT_BY_DESIGN and not (body.comment or "").strip():
         raise ApiError(422, "comment_required", "DIFFERENT_BY_DESIGN requires a justification comment")
     db.add(Decision(project_id=m.project_id, mapping_id=m.id, source_feature_id=m.source_feature_id,
-                    decision=body.decision, comment=body.comment, reviewer=reviewer, created_by=reviewer))
+                    decision=body.decision, comment=body.comment, reviewer=reviewer, created_by=reviewer,
+                    decided_targets=decision_carry.target_keys(m),  # what it was decided on: see decision_carry.py
+                    spent_seconds=body.spent_seconds))
     m.review_status = DECISION_TO_REVIEW[body.decision]
 
     if body.decision == DecisionType.DIFFERENT_BY_DESIGN:
@@ -168,10 +229,10 @@ def review_mapping(mapping_id: str, body: ReviewRequest, db: Session = Depends(g
         if not any(g.category == Dimension.FUNCTIONAL and g.status == GapStatus.OPEN for g in m.gaps):
             src = m.source_feature
             g = Gap(project_id=m.project_id, mapping_id=m.id, category=Dimension.FUNCTIONAL, severity=Severity.HIGH,
-                    title=f"Brak odpowiednika (mapowanie odrzucone): {src.name}",
-                    description=f"Recenzent odrzucił zaproponowane mapowanie. {body.comment or ''}".strip(),
-                    business_impact="Funkcjonalność zostanie utracona po wyłączeniu aplikacji B.",
-                    technical_impact="Wymagana implementacja w A.", confidence=1.0, evidence_refs=[])
+                    title=f"No equivalent (mapping rejected): {src.name}",
+                    description=f"The reviewer rejected the proposed mapping. {body.comment or ''}".strip(),
+                    business_impact="The feature will be lost once application B is switched off.",
+                    technical_impact="Implementation required in A.", confidence=1.0, evidence_refs=[])
             db.add(g)
             db.flush()
             db.refresh(g)
@@ -182,11 +243,19 @@ def review_mapping(mapping_id: str, body: ReviewRequest, db: Session = Depends(g
         for g in m.gaps:
             if g.status == GapStatus.ACCEPTED:
                 g.status = GapStatus.OPEN
+        capabilities.join_by_mapping(db, m, by=reviewer)  # the features of A it ties to the one of B are of the same capability
     db.flush()
     status.recompute_project(db, m.project_id)
     db.commit()
     db.refresh(m)
     return get_mapping(m.id, db)
+
+
+@router.get("/projects/{project_id}/review-time")
+def review_time_summary(project_id: str, db: Session = Depends(get_db)):
+    """How much time the decisions on mappings took, as the interface measured it (decisions without a measure are not counted)."""
+    get_or_404(db, Project, project_id)
+    return review_time.summary(db, project_id)
 
 
 @router.get("/projects/{project_id}/decisions", response_model=list[DecisionOut])

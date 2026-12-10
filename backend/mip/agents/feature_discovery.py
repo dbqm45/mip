@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 from ..enums import EvidenceKind, MigrationStatus
 from ..models import Application, Evidence, Feature, RepositorySnapshot
+from ..services import api_spec, capabilities
 from .base import AgentContext
 from .contracts import DiscoveredFeature
 from .vocabulary import capability_name, feature_name, parse_endpoint, parse_route, singular, split_tokens
@@ -41,7 +42,7 @@ def discover(ctx: AgentContext, app: Application, snapshots: list[RepositorySnap
             buckets[key] = {
                 "key": key, "resource": resource, "operation": op,
                 "api_endpoints": [], "frontend_routes": [], "data_entities": [], "integrations": [], "tests": [],
-                "services": set(), "secured": False, "evidence": [],
+                "services": set(), "secured": False, "evidence": [], "api_contract": {},
             }
         return buckets[key]
 
@@ -80,6 +81,34 @@ def discover(ctx: AgentContext, app: Application, snapshots: list[RepositorySnap
                 integrations.append((snap, a))
             elif kind == "test" and "TESTING" in scope:
                 tests.append((snap, a))
+
+    # The contract: where a service carries an OpenAPI file, what it declares against what the code serves.
+    if scope & {"BACKEND", "API"}:
+        for snap in snapshots:
+            arts = snap.artifacts or []
+            for service in {a.get("service") for a in arts if a.get("kind") == "spec_operation"}:
+                declared = [(a.get("method", "GET"), a.get("path", "")) for a in arts
+                            if a.get("kind") == "spec_operation" and a.get("service") == service]
+                served = [a for a in arts if a.get("kind") == "endpoint" and a.get("service") == service]
+                unimplemented, undocumented = api_spec.compare(declared, [(a.get("method", "GET"), a.get("path", "")) for a in served])
+                for method, path in unimplemented:
+                    if not (parsed := parse_endpoint(method, path)):
+                        continue
+                    # an operation nobody serves has no feature of its own: it is told on the feature of the same resource
+                    same = sorted((b for b in buckets.values() if b["resource"] == parsed[0] and b["api_endpoints"]),
+                                  key=lambda b: ("details", "list").index(b["operation"]) if b["operation"] in ("details", "list") else 9)
+                    home = buckets.get(f"{parsed[0]}.{parsed[1]}")
+                    home = home if home is not None and home["api_endpoints"] else (same[0] if same else None)
+                    if home is not None:
+                        home["api_contract"].setdefault("unimplemented", []).append(f"{method} {path}")
+                bad = {api_spec.key(*x) for x in undocumented}
+                for a in served:
+                    k = api_spec.key(a.get("method", "GET"), a.get("path", ""))
+                    if k in bad and (parsed := parse_endpoint(a.get("method", "GET"), a.get("path", ""))):
+                        entry = f"{a.get('method', 'GET')} {a.get('path', '')}"
+                        found = bucket(*parsed)["api_contract"].setdefault("undocumented", [])
+                        if entry not in found:
+                            found.append(entry)
 
     by_resource: dict[str, list[dict]] = defaultdict(list)
     for b in buckets.values():
@@ -136,15 +165,15 @@ def discover(ctx: AgentContext, app: Application, snapshots: list[RepositorySnap
             continue
         has_backend = bool(b["api_endpoints"])
         confidence = 0.9 if has_backend and (b["frontend_routes"] or b["data_entities"]) else 0.8 if has_backend else 0.65
-        parts = []
+        parts = []  # "<prefix>: <items>"; the UI shows the prefix as a badge (DescriptionPart)
         if b["api_endpoints"]:
             parts.append("API: " + ", ".join(sorted({f"{e['method']} {e['path']}" for e in b["api_endpoints"]})))
         if b["frontend_routes"]:
             parts.append("UI: " + ", ".join(sorted({r["path"] for r in b["frontend_routes"]})))
         if b["data_entities"]:
-            parts.append("Dane: " + ", ".join(sorted({e["name"] for e in b["data_entities"]})))
+            parts.append("Data: " + ", ".join(sorted({e["name"] for e in b["data_entities"]})))
         if b["integrations"]:
-            parts.append("Integracje: " + ", ".join(sorted({i["name"] for i in b["integrations"]})))
+            parts.append("Integration: " + ", ".join(sorted({i["name"] for i in b["integrations"]})))
         proposals.append({
             **{k: v for k, v in b.items() if k != "services"},
             "services": sorted(b["services"]),
@@ -169,13 +198,16 @@ def discover(ctx: AgentContext, app: Application, snapshots: list[RepositorySnap
         f.name = p.name
         f.description = p.description
         f.business_capability = p.business_capability
+        # a capability the project already has under this name, or under another name of it: the meaning decides, not the scan
+        if cap := capabilities.canonical(ctx.db, app.project_id, p.business_capability):
+            capabilities.place(f, cap, capabilities.NAME)
         f.confidence = p.confidence
         f.active = True
         f.last_analysis_run_id = run_id
         f.components = {
             "resource": p.resource, "operation": p.operation, "api_endpoints": p.api_endpoints,
             "frontend_routes": p.frontend_routes, "data_entities": p.data_entities, "integrations": p.integrations,
-            "tests": p.tests, "services": p.services, "secured": p.secured,
+            "tests": p.tests, "services": p.services, "secured": p.secured, "api_contract": p.api_contract,
         }
         ctx.db.flush()
         # Evidence is pinned to snapshots; refresh it for this run.
