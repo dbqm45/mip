@@ -413,7 +413,7 @@ button.pair-row:hover .pair-node:not(.is-none) { background: var(--chip); }
 .pair.is-selected .pair-node { box-shadow: 0 0 0 2px var(--ink); }
 .pair-node { display: flex; align-items: center; gap: 10px; min-height: 60px; min-width: 0; padding: var(--s-2) 14px; border-radius: 14px; background: var(--frame); } /* stylelint-disable-line declaration-property-value-disallowed-list -- the node of the design */
 .pair-node.is-none { background: transparent; border: 1.5px dashed var(--fg); color: var(--fg); opacity: .85; }
-.pair-node.is-none .side { border-color: currentColor; color: currentColor; }
+.pair-node.is-none .side { border-color: currentColor; color: currentColor; background: transparent; }
 .pair-text { display: flex; flex-direction: column; min-width: 0; }
 .pair-text strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pair-text span { font-size: var(--t-label); line-height: 18px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -680,6 +680,15 @@ details[open] > summary::before { transform: none; }
 .table-panel .table { background: transparent; }
 .table-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) 0 var(--s-1); font-size: var(--t-label); color: var(--muted); }
 .table tr.is-selected td { background: var(--frame); }
+.bad-text { color: var(--bad); }
+.table-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2) var(--s-4); padding: var(--s-1) 0 var(--s-2); }
+.table-scroll { overflow-x: auto; }
+.layer-table { min-width: 980px; }
+.layer-table th.layer-cell, .layer-table td.layer-cell { width: 52px; padding-left: 2px; padding-right: 2px; text-align: center; } /* stylelint-disable-line declaration-property-value-disallowed-list -- eight narrow columns of dots */
+.layer-table td .dot { width: 14px; height: 14px; }
+.layer-table td:first-child, .layer-table td:nth-child(2) { max-width: 220px; }
+.table-foot.is-fold { border-top: 1px solid var(--line); padding-top: var(--s-1); }
+.link-cell > span:only-child { display: flex; flex-direction: column; min-width: 0; }
 .cell-dot { display: flex; align-items: center; gap: 10px; min-width: 0; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
 .ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-cell strong { font-weight: 600; }
@@ -818,19 +827,6 @@ details[open] > summary::before { transform: none; }
 .fold > svg { color: var(--muted); }
 
 /* ---------- Architecture */
-.arch { display: flex; flex-direction: column; gap: var(--s-3); }
-.arch-svg { width: 100%; height: auto; background: var(--card); border-radius: var(--r-l); }
-.arch-edge { fill: none; stroke: var(--line-strong); stroke-linecap: round; transition: opacity .15s; }
-.arch-edge.dim, .arch-node.dim { opacity: .25; }
-.arch-node { cursor: pointer; outline: none; transition: opacity .15s; }
-.arch-node rect { fill: var(--bg, #fff); stroke: var(--bd, var(--line)); stroke-width: 1.5; }
-.arch-node.tone-on { --bg: var(--ok-bg); --bd: var(--ok-bd); }
-.arch-node.tone-off { --bg: var(--off-bg); --bd: var(--off-bd); }
-.arch-node.tone-partial { --bg: var(--wa-bg); --bd: var(--wa-bd); }
-.arch-node.tone-plain rect { fill: #fff; stroke: var(--faint); stroke-dasharray: 5 4; }
-.arch-node.is-selected rect, .arch-node:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
-.arch-name { font: 600 15px var(--font); fill: var(--ink); }
-.arch-sub { font: 400 var(--t-label) var(--font); fill: var(--muted); }
 
 /* ---------- Assessment */
 .queue-item {
@@ -944,6 +940,8 @@ details[open] > summary::before { transform: none; }
 .fact-tiles.is-figures { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-top: 0; }
 .fact-tiles.is-figures strong { font-size: var(--t-page); line-height: 34px; font-weight: 600; }
 .soft-box { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: 14px; background: var(--frame); } /* stylelint-disable-line declaration-property-value-disallowed-list -- an inner card, between steps */
+.soft-box.is-row { flex-direction: row; align-items: flex-start; }
+.soft-box.is-row > svg { flex: none; margin-top: 2px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- lines the icon up with the first line of text */
 .soft-box h3 { margin: 0; font-size: var(--t-body); }
 .soft-box p { margin: 0; }
 .row-icon { display: flex; align-items: flex-start; gap: var(--s-2); }
@@ -961,6 +959,41 @@ details[open] > summary::before { transform: none; }
 .area-list-name { display: flex; flex-direction: column; min-width: 0; }
 .area-list-name strong { font-size: var(--t-title); line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 textarea.mono { line-height: 20px; }
+
+/* -- Architecture */
+.stack-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: var(--s-3); }
+.stack-card { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-5) var(--s-6); }
+.stack-card h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- the name of an application on its card */
+.stack-card p { margin: 0 0 var(--s-2); }
+.stack-card .facts.is-rows > div { grid-template-columns: 124px minmax(0, 1fr); }
+.stack-card .chip code { font-size: var(--t-label); }
+.chip.is-static.is-node { height: 36px; gap: var(--s-2); border-radius: var(--r-m); }
+.arch-areas { display: flex; flex-direction: column; padding: var(--s-4) var(--s-5); }
+.arch-areas-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-2) var(--s-4); padding-bottom: var(--s-3); }
+.arch-areas-head h2 { margin: 0; font-size: var(--t-title); }
+.arch-area { padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+.arch-area h3 { margin: 0 0 var(--s-1); font-size: var(--t-label); font-weight: 600; }
+.stack-tight { display: flex; flex-direction: column; gap: var(--s-3); }
+.strong { font-weight: 600; }
+
+/* -- Reference list */
+.ref-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 28px 48px; padding: var(--s-6) 28px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- the headline card of the page */
+.ref-main { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: var(--s-4); }
+.ref-main p { margin: 0; }
+.ref-bar { position: relative; height: 12px; border-radius: 6px; background: var(--chip); } /* stylelint-disable-line declaration-property-value-disallowed-list -- half the height of the bar */
+.ref-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--cv-full); }
+.ref-bar > i { position: absolute; top: -5px; width: 2px; height: 22px; background: var(--ink); }
+.ref-stats { flex: 1 1 360px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); margin: 0; }
+.ref-stats > div { display: flex; flex-direction: column; }
+.ref-stats strong { font-size: var(--t-page); line-height: 34px; font-weight: 600; }
+.empty-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: 56px var(--s-6); } /* stylelint-disable-line declaration-property-value-disallowed-list -- the one card of an empty page */
+.empty-hero h2 { margin: 0; font-size: var(--t-card); }
+.empty-hero p { margin: 0; max-width: 520px; color: var(--muted); }
+.empty-hero-icon { width: 56px; height: 56px; border-radius: 50%; background: var(--frame); display: inline-flex; align-items: center; justify-content: center; }
+.cand { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--line); } /* stylelint-disable-line declaration-property-value-disallowed-list -- a row of the list */
+.cand.is-main { padding: 0 14px; border: 0; border-radius: 14px; background: var(--frame); } /* stylelint-disable-line declaration-property-value-disallowed-list -- an inner card, between steps */
+.cand code { font-size: var(--t-meta); }
+.ok-text { color: var(--ok); }
 
 /* ========================================================================== MEDIA
    forced colours and narrow screens, last so they win */

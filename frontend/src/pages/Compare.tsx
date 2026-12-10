@@ -2,18 +2,14 @@ import { ReactNode, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, Feature, FeatureRef, Mapping, MigrationStatus } from '../api';
 import { useAsync } from '../hooks';
-import {
-  Empty, ErrorNote, Loading, PageHeader, PairRow, SearchField, Segmented, Select, SideMark, StateKey, StatusBar, Tag,
-} from '../components/ui';
-import { DIMENSIONS, DIMENSION_LABEL, STATUS_LABEL, TERMS } from '../labels';
+import { Empty, ErrorNote, Loading, PairRow, Select, SideMark, StateKey, StatusBar, Tag } from '../components/ui';
+import { AddFeatureDrawer, FeaturesHeader, foldedWords, LEFT, RANK, Show, shows } from '../components/FeaturesChrome';
+import { DIMENSIONS, DIMENSION_LABEL, TERMS } from '../labels';
 import { FeaturePanel } from '../components/FeaturePanel';
 import { Icon } from '../components/icons';
 import { pageTitle, useProject } from './ProjectLayout';
 
 /** Features, side by side (FR-09): each feature of B (left) and what A has for it (right), by area; what is covered folds away. */
-
-/** Which features a tab shows: what is left to do, one state, everything covered, or all. */
-type Show = 'todo' | 'covered' | 'all' | 'NOT_STARTED' | 'PARTIALLY_MIGRATED' | 'REQUIRES_REVIEW' | 'DIFFERENT_BY_DESIGN';
 
 interface Item { id: string; name: string; key?: string; status?: MigrationStatus }
 interface Row {
@@ -26,16 +22,8 @@ interface Row {
 }
 
 const OTHER = TERMS.noArea;
-/** What is left to do, in the order to look at it: nothing in A, A differs, A does part. */
-const LEFT: MigrationStatus[] = ['NOT_STARTED', 'REQUIRES_REVIEW', 'PARTIALLY_MIGRATED'];
-const COVERED: MigrationStatus[] = ['FUNCTIONALLY_VERIFIED', 'IMPLEMENTED'];
-const RANK: MigrationStatus[] = [...LEFT, ...COVERED, 'DIFFERENT_BY_DESIGN', 'IDENTIFIED'];
-
 const toItem = (f: FeatureRef): Item => ({ id: f.id, name: f.name, key: f.key, status: f.status });
 const statusOf = (r: Row): MigrationStatus => r.mapping?.source_feature.status ?? 'IDENTIFIED';
-const shows = (show: Show, st: MigrationStatus) =>
-  show === 'all' || (show === 'todo' ? LEFT.includes(st) : show === 'covered' ? COVERED.includes(st) : st === show);
-
 function buildRows(mappings: Mapping[], targets: Feature[]): Row[] {
   const used = new Set<string>();
   const rows: Row[] = mappings.map((m) => {
@@ -106,7 +94,7 @@ export function ComparePage() {
   const found = rows.filter((r) => (!capability || r.capability === capability)
     && (!q || [...r.src, ...r.tgt].some((i) => i.name.toLowerCase().includes(q) || i.key?.toLowerCase().includes(q))));
   const ofB = found.filter((r) => r.kind !== 'target-only');
-  const count = (sh: Show) => ofB.filter((r) => shows(sh, statusOf(r))).length;
+  const [adding, setAdding] = useState(false);
 
   const areas = useMemo(() => {
     const g = new Map<string, Row[]>();
@@ -133,26 +121,11 @@ export function ComparePage() {
 
   return (
     <div className="page">
-      <PageHeader
-        title={pageTitle('features')}
-        subtitle="Every feature of B and what A offers for it. What is covered is folded away."
-        actions={<SearchField value={params.get('q') ?? ''} onChange={(v) => setParam('q', v)} placeholder="Find a feature" label="Find a feature" />}
-      />
-
-      <div className="row-between">
-        <Segmented label="Show" value={show} onChange={(v) => setParam('show', v === 'todo' ? null : v)} options={[
-          { value: 'todo', label: 'Left to do', count: count('todo') },
-          { value: 'NOT_STARTED', label: STATUS_LABEL.NOT_STARTED, count: count('NOT_STARTED') },
-          { value: 'PARTIALLY_MIGRATED', label: STATUS_LABEL.PARTIALLY_MIGRATED, count: count('PARTIALLY_MIGRATED') },
-          { value: 'REQUIRES_REVIEW', label: STATUS_LABEL.REQUIRES_REVIEW, count: count('REQUIRES_REVIEW') },
-          { value: 'covered', label: 'Covered', count: count('covered') },
-          { value: 'DIFFERENT_BY_DESIGN', label: STATUS_LABEL.DIFFERENT_BY_DESIGN, count: count('DIFFERENT_BY_DESIGN') },
-          { value: 'all', label: 'All', count: ofB.length },
-        ]} />
-        <Select label={TERMS.area} value={capability} onChange={(v) => setParam('capability', v || null)}
-                options={[['', 'All'], ...capabilities.map((c): [string, string] => [c, c])]} />
-      </div>
-      <StateKey meanings />
+      <FeaturesHeader title={pageTitle('features')} mappings={ofB.flatMap((r) => (r.mapping ? [r.mapping] : []))}
+                      show={show} onShow={(v) => setParam('show', v === 'todo' ? null : v)}
+                      q={params.get('q') ?? ''} onSearch={(v) => setParam('q', v)} onAdd={() => setAdding(true)}
+                      right={<Select label={TERMS.area} value={capability} onChange={(v) => setParam('capability', v || null)}
+                                     options={[['', 'All'], ...capabilities.map((c): [string, string] => [c, c])]} />} />
 
       <ErrorNote error={error} />
       {(mappings.loading || targets.loading) && !loaded && <Loading />}
@@ -175,9 +148,7 @@ export function ComparePage() {
             fromB.forEach((r) => { dist[statusOf(r)] = (dist[statusOf(r)] ?? 0) + 1; });
             const shown = fromB.filter((r) => shows(show, statusOf(r)));
             const rest = show === 'todo' ? fromB.filter((r) => !shows(show, statusOf(r))) : [];
-            const restCovered = rest.filter((r) => COVERED.includes(statusOf(r))).length;
-            const restByDesign = rest.filter((r) => statusOf(r) === 'DIFFERENT_BY_DESIGN').length;
-            const restWords = [restCovered ? `${restCovered} covered` : '', restByDesign ? `${restByDesign} by design` : ''].filter(Boolean).join(' and ');
+            const restWords = foldedWords(rest.map(statusOf));
             const open = unfolded.has(cap);
             if (!fromB.length) {
               if (show !== 'todo' && show !== 'all') return null;
@@ -216,6 +187,8 @@ export function ComparePage() {
       )}
       <FeaturePanel mappingId={rows.some((r) => r.id === selected && r.mapping) ? selected : null}
                     onClose={() => setParam('open', null)} onChanged={mappings.reload} />
+      <AddFeatureDrawer open={adding} appId={source?.id} side="B" projectId={projectId} onClose={() => setAdding(false)}
+                        onDone={() => { setAdding(false); sources.reload(); mappings.reload(); }} />
     </div>
   );
 }

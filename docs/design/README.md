@@ -63,7 +63,8 @@ All in `frontend/src/components/ui.tsx`.
 |---|---|
 | Top of every page: back link, title, subtitle, analysis context, actions | `PageHeader`, `AnalysisContext`, `AppsContext` |
 | A state | `Pill` (icon + word from `STATES`), `StateDot` beside a word, `StateKey` (feature states: counts or meanings), `CountKey` (counts of any other kind, under its `StatusBar`) |
-| A feature of B and its counterpart in A | `PairRow`; opened in `FeaturePanel` (`components/FeaturePanel.tsx`) |
+| A feature of B and its counterpart in A | `PairRow` (`bNone` when B has nothing, e.g. new in A); opened in `FeaturePanel` (`components/FeaturePanel.tsx`) |
+| The top of the three views of Features: search, *Add a feature by hand*, tabs by state, meanings | `FeaturesHeader`, `AddFeatureDrawer` (`components/FeaturesChrome.tsx`) |
 | Views of one page, or a choice between a few | the hub tabs of `PageHeader`; `Segmented` |
 | What to do next, and in what order | `NextStep`, `StepList` |
 | A label that is not a state | `Tag` |

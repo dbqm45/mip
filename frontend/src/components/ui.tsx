@@ -635,13 +635,17 @@ export interface PairSide { name: ReactNode; sub?: ReactNode }
  * there is none), joined by a line in the colour of the state with the state's word on it. `note` is one line under
  * it (what differs, what is missing). The whole row opens the feature (`onOpen`).
  */
-export function PairRow({ b, a, none, status, onOpen, selected, note, label }: {
-  b: PairSide; a?: PairSide; none?: ReactNode; status: string; onOpen?: () => void; selected?: boolean; note?: ReactNode; label?: ReactNode;
+export function PairRow({ b, a, none, bNone, status, onOpen, selected, note, label }: {
+  b?: PairSide; a?: PairSide; none?: ReactNode; status: string; onOpen?: () => void; selected?: boolean; note?: ReactNode; label?: ReactNode;
+  /** what stands on the left when B has nothing (a part that is new in A) */
+  bNone?: ReactNode;
 }) {
   const s = stateOf('status', status);
   const body = (
     <>
-      <span className="pair-node"><SideMark side="B" /><span className="pair-text"><strong>{b.name}</strong>{b.sub && <span>{b.sub}</span>}</span></span>
+      {b
+        ? <span className="pair-node"><SideMark side="B" /><span className="pair-text"><strong>{b.name}</strong>{b.sub && <span>{b.sub}</span>}</span></span>
+        : <span className="pair-node is-none tone-neu"><SideMark side="B" /><span className="pair-text"><strong>{bNone ?? 'Not in B'}</strong></span></span>}
       <span className={`pair-link st-${status}`} style={{ '--c': s.outline ? 'var(--cv-full)' : s.color } as CSSProperties} aria-hidden={!label && undefined}>
         <span className="pair-end" /><span className="pair-line" />{label ?? <Pill kind="status" value={status} />}<span className="pair-line" /><span className="pair-end" />
       </span>
