@@ -663,6 +663,63 @@ details[open] > summary::before { transform: none; }
    wash with a bar at its left (DataList, Compare) */
 .sel-card.is-selected { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 
+/* ---------- shared pieces of the list pages and their panels */
+/* a row of controls above a list: tabs, a select, a count at the end */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.toolbar-end { margin-left: auto; }
+/* filters that are also counts ("Tests 8"), pressed when they filter */
+.chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.chip { display: inline-flex; align-items: center; gap: var(--s-2); height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-m); background: var(--chip); color: var(--ink); font: inherit; font-size: var(--t-label); cursor: pointer; }
+.chip strong { font-weight: 600; }
+.chip:hover { background: var(--nav-hover); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--on-accent); }
+.chip.is-static { height: auto; min-height: 24px; padding: 3px 9px; border-radius: var(--r-s); font-size: var(--t-meta); cursor: default; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* stylelint-disable-line declaration-property-value-disallowed-list -- a small label */
+.chip.is-static:hover { background: var(--chip); }
+/* a table on a card */
+.table-panel { padding: var(--s-2) var(--s-4); }
+.table-panel .table { background: transparent; }
+.table-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); padding: var(--s-3) 0 var(--s-1); font-size: var(--t-label); color: var(--muted); }
+.table tr.is-selected td { background: var(--frame); }
+.cell-dot { display: flex; align-items: center; gap: 10px; min-width: 0; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.link-cell strong { font-weight: 600; }
+/* panels: the lead sentence, two facts side by side, a piece of work with its checklist, what folds away */
+.lead { margin: 0; max-width: none; font-size: var(--t-body); line-height: 21px; }
+.fact-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); margin-top: var(--s-4); }
+.fact-tiles > div { display: flex; flex-direction: column; gap: 2px; padding: var(--s-3) 14px; border-radius: 14px; background: var(--frame); } /* stylelint-disable-line declaration-property-value-disallowed-list -- an inner card, between steps */
+.fact-tiles span { font-size: var(--t-meta); color: var(--muted); }
+.fact-tiles strong { font-weight: 500; }
+.work-card { display: flex; flex-direction: column; gap: 2px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- an inner card, between steps */
+.work-card + .work-card { margin-top: var(--s-2); }
+.work-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.work-card-head a { color: var(--ink); text-decoration: none; }
+.work-card-head a:hover { text-decoration: underline; }
+.work-card h4 { margin: var(--s-3) 0 6px; font-size: var(--t-meta); color: var(--muted); } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--t-label); } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.checklist li { position: relative; padding-left: 26px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- past the box */
+.checklist li::before { content: ''; position: absolute; left: 0; top: 2px; width: 16px; height: 16px; border: 1.5px solid var(--faint); border-radius: 5px; box-sizing: border-box; } /* stylelint-disable-line declaration-property-value-disallowed-list -- a small box */
+.checklist li.is-done::before { background: var(--ok); border-color: var(--ok); }
+.fold-box > summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.fold-box[open] > summary { margin-bottom: var(--s-2); }
+
+.tag.is-ink { background: var(--ink); color: var(--on-accent); }
+.ink { color: var(--ink); }
+/* a label beside its control, and two fields side by side */
+.field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-bottom: var(--s-4); }
+.field-label { font-size: var(--t-label); font-weight: 600; }
+.field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-3); }
+
+/* label above value, in a grid (a run: suite, command, commit); `is-rows` puts the label beside the value */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--s-3) var(--s-6); margin: 0; }
+.facts > div { min-width: 0; }
+.facts dt { font-size: var(--t-meta); color: var(--muted); }
+.facts dd { margin: 2px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; } /* stylelint-disable-line declaration-property-value-disallowed-list -- hairline below the smallest step */
+.facts.is-rows { grid-template-columns: 1fr; gap: var(--s-2); }
+.facts.is-rows > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--s-3); align-items: baseline; }
+.facts.is-rows dd { margin: 0; }
+.log { color: var(--muted); border: 0; line-height: 19px; }
+.log.is-tall { max-height: none; }
+
 /* ========================================================================== PAGES
    what only one page uses; a page section never restyles a component */
 
@@ -776,18 +833,9 @@ details[open] > summary::before { transform: none; }
 .arch-sub { font: 400 var(--t-label) var(--font); fill: var(--muted); }
 
 /* ---------- Assessment */
-.wf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--s-2); }
-.wf-step, .queue-item {
+.queue-item {
   width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-m); cursor: pointer; font: inherit;
 }
-.wf-step { display: grid; grid-template-columns: 26px 1fr; gap: var(--s-1) var(--s-2); align-items: center; padding: var(--s-2) var(--s-3); }
-.wf-step .pill { grid-column: 2; justify-self: start; }
-.wf-step.is-off { border-style: dashed; }
-.wf-num { grid-row: 1 / span 2; width: 24px; height: 24px; border-radius: 50%; background: var(--soft-btn); display: grid; place-items: center; font-weight: 700; font-size: var(--t-meta); }
-.wf-title { font-weight: 600; }
-.wf-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-6); }
-.wf-outcomes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); }
-.wf-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: var(--s-1); }
 
 /* ---------- Decisions */
 /* pairs to check as cards (the pair, what differs, the choices), then the findings to confirm in a table per area */
@@ -810,6 +858,109 @@ details[open] > summary::before { transform: none; }
 .link-cell:hover strong { text-decoration: underline; }
 .decide-rest { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s-2); }
 .queue-item { display: grid; gap: 2px; padding: var(--s-2) var(--s-3); width: 100%; } /* stylelint-disable-line declaration-property-value-disallowed-list -- hairline below the smallest step */
+
+/* ---------- Gaps */
+.gaps-summary { display: flex; flex-wrap: wrap; gap: var(--s-6) var(--s-12); padding: var(--s-5) var(--s-6); }
+.gaps-summary > div { flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 10px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.gaps-summary-h { margin: 0; font-size: var(--t-body); font-weight: 600; }
+
+/* ---------- Migration backlog: three columns by priority */
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--s-5); align-items: start; }
+.board-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.board-col-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) 10px; padding: 0 var(--s-1) var(--s-1); } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.board-col-head h2 { margin: 0; font-size: 18px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- a column title, as the group titles of Decisions */
+.board-col-head span { font-size: var(--t-label); color: var(--muted); }
+.board-none { padding: 0 var(--s-1); }
+.board-card { display: flex; flex-direction: column; gap: 10px; width: 100%; padding: var(--s-4); border: 0; border-radius: var(--r-l); background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.board-card:hover { box-shadow: var(--shadow-lift); }
+.board-card.is-selected { box-shadow: 0 0 0 2px var(--ink); }
+.board-card > strong { min-height: 40px; font-weight: 600; line-height: 20px; }
+.board-card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-width: 0; }
+.owner { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* stylelint-disable-line declaration-property-value-disallowed-list -- icon to word */
+
+/* ---------- Verification */
+.verify-summary { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-5) var(--s-6); }
+.verify-big { margin: 0; max-width: none; font-weight: 600; }
+.verify-big strong { font-size: 32px; line-height: 38px; margin-right: var(--s-2); } /* stylelint-disable-line declaration-property-value-disallowed-list -- the figure of the page, between --t-page and --t-hero */
+.run-card { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-5) var(--s-6); }
+.run-card.is-selected { box-shadow: 0 0 0 2px var(--ink); }
+.run-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.run-card-title { font-size: var(--t-title); }
+
+/* ---------- Readiness · criteria */
+.verdict-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-5) var(--s-10); padding: var(--s-6) 28px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- the verdict card, as on the design */
+.verdict-main { display: flex; align-items: center; gap: 14px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.verdict-main > div { display: flex; flex-direction: column; }
+.verdict-main strong { font-size: var(--t-kpi); line-height: 30px; font-weight: 600; }
+.verdict-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--bg); color: var(--fg); }
+.verdict-bar { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 10px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.crit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: var(--s-5); align-items: start; }
+.crit-col { padding: var(--s-5) var(--s-6); }
+.crit-col-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); margin-bottom: var(--s-2); }
+.crit-col-head h2 { margin: 0; font-size: var(--t-title); }
+.crit-col-head span { font-size: var(--t-label); color: var(--muted); }
+.crit-list { list-style: none; margin: 0; padding: 0; }
+.crit-list li { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.crit-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--bg); color: var(--fg); }
+.crit-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; } /* stylelint-disable-line declaration-property-value-disallowed-list -- hairline below the smallest step */
+.crit-main strong { font-weight: 600; }
+.crit-main:hover strong { text-decoration: underline; }
+.crit-main .chips { gap: 6px; margin-top: 6px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between steps */
+.crit-list li.is-selected .crit-main strong { text-decoration: underline; }
+
+/* -- Readiness · exit plan */
+.exit-area { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4) var(--s-5); }
+.exit-area-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.exit-area-head .fold .small { font-weight: 400; margin-left: var(--s-1); }
+.exit-area-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.exit-area-bar { width: 160px; }
+.exit-area-why { margin: 0; padding-left: 26px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- lines up with the title past the chevron */
+.exit-area .table { margin-top: var(--s-2); }
+
+/* -- Readiness · how it was analysed */
+.page-intro { margin: 0 var(--s-1); max-width: 760px; color: var(--muted); }
+.step-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: var(--s-3); }
+.step-grid > li { display: flex; }
+.step-card { flex: 1 1 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--s-1); padding: var(--s-5); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.step-card:hover { border-color: var(--line-strong); }
+.step-card.is-selected { box-shadow: 0 0 0 2px var(--ink); }
+.step-card.is-off { border-style: dashed; }
+.step-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2); }
+.step-num { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--ink); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: var(--t-body); }
+.step-num.is-done { background: var(--ink); color: #fff; }
+.step-card-title { font-size: var(--t-title); line-height: 22px; }
+.step-card-goal { min-height: 72px; font-size: var(--t-label); line-height: 18px; color: var(--muted); }
+.step-facts { margin: var(--s-3) 0 0; padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s-1); font-size: var(--t-label); } /* stylelint-disable-line declaration-property-value-disallowed-list -- the rule sits between two steps */
+.step-facts > div { display: flex; justify-content: space-between; gap: 10px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- label and figure on one line */
+.step-facts dt { color: var(--muted); }
+.step-facts dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.found-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: var(--s-3); }
+.found-card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-6); }
+.found-card h2 { margin: 0; font-size: var(--t-card); }
+.found-card p { margin: 0; }
+.found-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px var(--s-4); font-weight: 600; } /* stylelint-disable-line declaration-property-value-disallowed-list -- the line beside a headline number */
+.found-figure strong { font-size: var(--t-hero); line-height: 48px; letter-spacing: -0.02em; }
+.found-figure strong span { color: var(--muted); }
+.fact-tiles.is-figures { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-top: 0; }
+.fact-tiles.is-figures strong { font-size: var(--t-page); line-height: 34px; font-weight: 600; }
+.soft-box { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); border-radius: 14px; background: var(--frame); } /* stylelint-disable-line declaration-property-value-disallowed-list -- an inner card, between steps */
+.soft-box h3 { margin: 0; font-size: var(--t-body); }
+.soft-box p { margin: 0; }
+.row-icon { display: flex; align-items: flex-start; gap: var(--s-2); }
+.row-icon > svg { flex: none; margin-top: 2px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- lines the icon up with the first line of text */
+.nowrap { white-space: nowrap; }
+.run-list { list-style: none; margin: 0; padding: 0; }
+.run-list li { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line); } /* stylelint-disable-line declaration-property-value-disallowed-list -- a row of the list */
+.run-list code { flex: 1 1 0; min-width: 0; font-size: var(--t-meta); }
+
+/* -- Readiness · areas panel */
+.area-list { list-style: none; margin: 0; padding: 0; }
+.area-list > li { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); } /* stylelint-disable-line declaration-property-value-disallowed-list -- a row of the list */
+.area-list p { margin: 0; }
+.area-list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- name and buttons */
+.area-list-name { display: flex; flex-direction: column; min-width: 0; }
+.area-list-name strong { font-size: var(--t-title); line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+textarea.mono { line-height: 20px; }
 
 /* ========================================================================== MEDIA
    forced colours and narrow screens, last so they win */

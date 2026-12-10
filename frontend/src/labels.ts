@@ -61,16 +61,22 @@ export const STATES = {
   run: {
     QUEUED: { label: 'Queued', tone: 'pr', icon: 'wait' },
     RUNNING: { label: 'Running', tone: 'pr', icon: 'progress', spin: true },
-    COMPLETED: { label: 'Completed', tone: 'ok', icon: 'check' },
+    COMPLETED: { label: 'Done', tone: 'ok', icon: 'check' },
     PASSED: { label: 'Passed', tone: 'ok', icon: 'check' },
     FAILED: { label: 'Failed', tone: 'bad', icon: 'cross' },
     ERROR: { label: 'Execution error', tone: 'wa', icon: 'alert' },
+  },
+  /** whether a feature has a test that passes on the analysed commit (Verification) */
+  test: {
+    PASSED: { label: 'passed', tone: 'ok', icon: 'check', color: '#1f9d55' },
+    FAILED: { label: 'failed', tone: 'bad', icon: 'cross', color: '#d6453d' },
+    NOT_RUN: { label: 'not run yet', tone: 'neu', icon: 'dash', color: '#e5e2db' },
   },
   /** a step of the assessment workflow */
   step: {
     NOT_STARTED: { label: 'Not started', tone: 'neu', icon: 'dash' },
     IN_PROGRESS: { label: 'In progress', tone: 'pr', icon: 'progress', spin: true },
-    COMPLETED: { label: 'Completed', tone: 'ok', icon: 'check' },
+    COMPLETED: { label: 'Done', tone: 'ok', icon: 'check' },
     NEEDS_REVIEW: { label: 'Needs review', tone: 'wa', icon: 'wait' },
     BLOCKED: { label: 'Blocked', tone: 'wa', icon: 'alert' },
     FAILED: { label: 'Failed', tone: 'bad', icon: 'cross' },
@@ -85,20 +91,20 @@ export const STATES = {
   },
   /** a readiness criterion */
   criterion: {
-    MET: { label: 'Met', tone: 'ok', icon: 'check' },
-    NOT_MET: { label: 'Not met', tone: 'bad', icon: 'cross' },
-    UNKNOWN: { label: 'Unknown', tone: 'wa', icon: 'wait' },
+    MET: { label: 'Met', tone: 'ok', icon: 'check', color: '#1f9d55' },
+    NOT_MET: { label: 'Not met', tone: 'bad', icon: 'cross', color: '#d6453d' },
+    UNKNOWN: { label: 'Not known', tone: 'neu', icon: 'wait', color: '#e5e2db' },
   },
   /** the readiness of the whole migration */
   verdict: {
     READY: { label: 'Ready', tone: 'ok', icon: 'check', hint: 'Every criterion is met on the latest analysis.' },
-    NOT_READY: { label: 'Not ready', tone: 'bad', icon: 'cross', hint: 'At least one criterion is not met.' },
+    NOT_READY: { label: 'Not ready', tone: 'bad', icon: 'cross', hint: 'A cannot replace B yet: at least one criterion is not met.' },
     UNDETERMINED: { label: 'Undetermined', tone: 'wa', icon: 'wait', hint: 'Nothing fails, but some criteria are still unknown.' },
   },
   /** can one feature move to the target (derived by the server; the colour is the one of its bar on the exit plan) */
   featureVerdict: {
-    READY: { label: 'Can move', tone: 'ok', icon: 'check', color: '#1f9d55', hint: 'The target does the same, a person approved the requirement and nothing is open' },
-    NEEDS_WORK: { label: 'Needs assessment', tone: 'wa', icon: 'wait', color: '#e0a100', hint: 'Something is missing, or it waits for an answer' },
+    READY: { label: 'Can leave B', tone: 'ok', icon: 'check', color: '#1f9d55', hint: 'A does the same, a person confirmed the finding and nothing is open' },
+    NEEDS_WORK: { label: 'Needs work', tone: 'wa', icon: 'half', color: '#e0a100', hint: 'Something is missing, or it waits for an answer' },
     BLOCKED: { label: 'Blocked', tone: 'bad', icon: 'alert', color: '#d6453d', hint: 'A person recorded that the work cannot go on' },
     UNKNOWN: { label: 'Not known', tone: 'neu', icon: 'search', color: '#e6e3dc', hint: 'Too little is known to say. This is an answer, not an error' },
     OUT_OF_SCOPE: { label: 'Out of scope', tone: 'neu', icon: 'ban', color: '#bdb8ae', hint: 'Left out on purpose, with a reason' },
@@ -135,10 +141,10 @@ export const STATES = {
   },
   /** how bad a gap is */
   severity: {
-    CRITICAL: { label: 'Critical', tone: 'bad', icon: 'alert' },
-    HIGH: { label: 'High', tone: 'bad', icon: 'gaps' },
-    MEDIUM: { label: 'Medium', tone: 'wa', icon: 'gaps' },
-    LOW: { label: 'Low', tone: 'neu', icon: 'dash' },
+    CRITICAL: { label: 'Critical', tone: 'bad', icon: 'alert', color: '#a8231c' },
+    HIGH: { label: 'High', tone: 'bad', icon: 'gaps', color: '#e0703a' },
+    MEDIUM: { label: 'Medium', tone: 'wa', icon: 'gaps', color: '#e9b949' },
+    LOW: { label: 'Low', tone: 'neu', icon: 'dash', color: '#bdb8ae' },
   },
   /** where a gap is */
   gap: {
@@ -296,6 +302,35 @@ export const DIMENSION_LABEL: Record<string, string> = {
   TESTING: 'Tests',
 };
 
+/** The layer of a gap, in the words of a person who does not read code ("Whole feature" when nothing is in A). */
+export const LAYER_LABEL: Record<string, string> = {
+  ...DIMENSION_LABEL, FUNCTIONAL: 'Whole feature', FRONTEND: 'UI', INTEGRATION: 'Integrations', TESTING: 'Tests',
+};
+export const SEVERITY_ORDER = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] as const;
+
+/**
+ * The analysis writes some texts in the words of the code (mapping, requirement, equivalent, target). They are said
+ * the way the interface says them, until the analysis writes them so itself. Longer phrases come first.
+ */
+const PLAIN: [string, string][] = [
+  ['Missing authorization', 'Missing access check'], ['No equivalent', 'No counterpart in A'],
+  ['Data model differences', 'Data is kept differently'], ['API contract mismatch', 'Inputs or outputs differ'],
+  ['Missing UI view', 'Missing screen'],
+  ['Behavioral analysis is not available yet', 'The comparison of behaviour is not available yet'],
+  ['The target looks equivalent', 'A seems to do the same'], ['The target has no equivalent', 'A has no counterpart'],
+  ['approved the requirement', 'confirmed the finding'], ['The mapping has not been reviewed yet', 'The pair has not been checked yet'],
+  ['proposed mapping', 'proposed pair'], ['Mapping accepted', 'Pair accepted'], ['Marked as an intentional difference', 'Marked as by design'],
+  ['Every requirement is decided', 'Every finding is confirmed'], ['requirements are not accepted yet', 'findings are not confirmed by a person yet'],
+  ['Functional equivalence', 'A does what B does'], ['are partial or not equivalent', 'are only partly in A or missing'],
+  ['Every feature in scope is classified', 'Every feature in the plan is classified'],
+  ['features in scope have a verdict, a sunset blocker answer and', 'features in the plan have a decision on leaving B, an answer on whether they block the switch-off and'],
+  ['while a derived criterion is not met', 'while a criterion read from the analysis is not met'],
+  ['Implemented in the target', 'Implemented in A'], ['the target application', 'A'], ['The target application', 'A'], ['The target', 'A'], ['the target', 'A'],
+];
+export const plain = (t: string | null | undefined) => PLAIN.reduce((x, [a, b]) => x.split(a).join(b), String(t ?? ''));
+/** What a gap is, without the feature it is about (that is shown beside it): "Missing access check". */
+export const gapTitle = (title: string) => plain(title.split(':')[0]);
+
 export const COVERAGE_LABEL: Record<string, string> = {
   FULL: 'Covered',
   PARTIAL: 'Partly covered',
@@ -404,3 +439,25 @@ export const fmtTokens = (n: number | null | undefined) => {
 };
 
 export const shortSha = (s: string | null | undefined) => (s ? s.replace(/^tree-/, '').slice(0, 10) : '—');
+
+/** The steps of the analysis in plain words; the server's names stay for the engineers, in the step panel. */
+export const STEP_TITLE: Record<number, string> = {
+  1: 'Find the features', 2: 'Understand what they mean', 3: 'Compare what they accept', 4: 'Compare how they are built',
+  5: 'Compare what users can do', 6: 'Pair B with A', 7: 'Back it with evidence and tests', 8: 'Confirm the findings',
+};
+export const STEP_GOAL: Record<number, string> = {
+  6: 'Link every feature of B to what does the same in A: one feature, several, or none.',
+  8: 'Say, for each feature, how far A covers it, and record the decision of a person.',
+};
+const FACT_WORDS: [string, string][] = [
+  ['source features', 'features in B'], ['target features', 'features in A'], ['mappings', 'pairs'],
+  ['awaiting review', 'to check'], ['requirements', 'findings'], ['draft', 'not confirmed yet'],
+];
+const GAP_FACT: Record<string, string> = { api: 'API', frontend: 'UI', testing: 'Test' };
+/** The label of one fact of a step, in plain words and with a capital. */
+export const factLabel = (label: string) => {
+  const gap = label.match(/^gaps (\w+)$/);
+  if (gap) return `${GAP_FACT[gap[1]] ?? gap[1].charAt(0).toUpperCase() + gap[1].slice(1)} gaps`;
+  const l = FACT_WORDS.reduce((x, [a, b]) => x.split(a).join(b), label).replace(/ in ([ab])$/, (_, x: string) => ` in ${x.toUpperCase()}`);
+  return l.charAt(0).toUpperCase() + l.slice(1);
+};

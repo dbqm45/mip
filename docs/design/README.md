@@ -62,7 +62,7 @@ All in `frontend/src/components/ui.tsx`.
 | Job | Component |
 |---|---|
 | Top of every page: back link, title, subtitle, analysis context, actions | `PageHeader`, `AnalysisContext`, `AppsContext` |
-| A state | `Pill` (icon + word from `STATES`), `StateDot` beside a word, `StateKey` (counts or meanings) |
+| A state | `Pill` (icon + word from `STATES`), `StateDot` beside a word, `StateKey` (feature states: counts or meanings), `CountKey` (counts of any other kind, under its `StatusBar`) |
 | A feature of B and its counterpart in A | `PairRow`; opened in `FeaturePanel` (`components/FeaturePanel.tsx`) |
 | Views of one page, or a choice between a few | the hub tabs of `PageHeader`; `Segmented` |
 | What to do next, and in what order | `NextStep`, `StepList` |
@@ -70,7 +70,7 @@ All in `frontend/src/components/ui.tsx`.
 | Key numbers, optionally a link to the filtered list | `StatCard` in a `StatGroup` (`state` for a tinted tile) |
 | A titled block of a page or a card | `Section`, `CardTitle` |
 | A list of rows, groups, selection, paging, empty state | `DataList`, `RowMain`, `Pager` |
-| Filters: search first, then switches, then lists in the order Status · Area · Severity/Priority · Category | `FilterBar`, `SearchField`, `Select` |
+| Filters: search first, then switches, then lists in the order Status · Area · Severity/Priority · Category | `FilterBar`, `SearchField`, `Select`; over a table, a `.toolbar` of `Segmented` tabs with counts |
 | Detail of a row and the decision on it | `Drawer`, `DrawerSection`, `DrawerFooter` |
 | A sequence of events | `TimelineCards` |
 | Icon in a coloured tile, legend, notice | `IconTile`, `Legend` (`CoverageLegend`, `PresenceLegend`), `Banner` |
