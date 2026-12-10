@@ -1,99 +1,151 @@
-import { FormEvent, Fragment, ReactNode, useEffect, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, FeatureDetail, Repository, VerificationRun } from '../api';
+import { api, Feature, FeatureDetail, MigrationStatus, Repository, VerificationRun } from '../api';
 import { useAsync, useUrlFilters } from '../hooks';
-import { Confidence, DataList, DescriptionPart, Drawer, DrawerSection, Empty, ErrorNote, EvidenceList, FilterBar, IconTile, Loading, PageHeader, Pager, Pill, RowMain, SearchField, Segmented, Select, SideMark, Tag } from '../components/ui';
+import { Confidence, DataList, DescriptionPart, Drawer, DrawerSection, Empty, ErrorNote, EvidenceList, IconTile, Loading, Pill, RowMain, Segmented, SideMark } from '../components/ui';
+import { AddFeatureDrawer, FeaturesHeader, foldedWords, RANK, Show, shows } from '../components/FeaturesChrome';
 import { Icon } from '../components/icons';
+import { where } from './Compare';
 import { fmtDate, shortSha, stateOf, STATUS_LABEL, TERMS } from '../labels';
 import { pageTitle, useProject } from './ProjectLayout';
 import { FeaturePanel } from '../components/FeaturePanel';
 
-const LIMIT = 100;
+type Side = 'A' | 'B';
+
+/** One row of the list of B: a feature, what A has for it and its open gaps. A feature not compared yet has no pair. */
+interface RowB { id: string; name: string; sub?: string; area: string; status: MigrationStatus; a: string[]; gaps: number }
 
 export function FeaturesPage() {
   const { projectId, source, target, dashboard } = useProject();
-  const [page, setPage] = useState(1);
-  const { params, get, set } = useUrlFilters({ side: 'B' }, () => setPage(1));
-  const side = get('side') as 'A' | 'B';
-  const app = side === 'B' ? source : target;
-  const status = get('status');
-  const capability = get('capability');
-  const q = get('q');
-  const [adding, setAdding] = useState(false);
-  const caps = useAsync(() => api.capabilities(projectId), [projectId]);
-  const list = useAsync(
-    () => (app ? api.features(app.id, { status: status || undefined, capability: capability || undefined, q: q || undefined, page, limit: LIMIT })
-      : Promise.resolve(undefined)),
-    [app?.id, status, capability, q, page, dashboard?.latest_analysis?.id],
-  );
+  const { params, get, set } = useUrlFilters({ side: 'B' });
+  const side = get('side') as Side;
+  const show = (params.get('show') as Show) || 'todo';
+  const q = get('q').toLowerCase();
   const open = params.get('open');
+  const [adding, setAdding] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
+  const analysisId = dashboard?.latest_analysis?.id;
+  const mappings = useAsync(() => api.allMappings(projectId), [projectId, analysisId]);
+  const sources = useAsync(() => (source ? api.allFeatures(source.id) : Promise.resolve(undefined)), [source?.id, analysisId]);
+  const targets = useAsync(() => (target ? api.allFeatures(target.id) : Promise.resolve(undefined)), [target?.id, analysisId]);
+  const reload = () => { mappings.reload(); sources.reload(); targets.reload(); };
 
-  type Item = NonNullable<typeof list.data>['items'][number];
-  const byArea = new Map<string, Item[]>();
-  list.data?.items.forEach((f) => {
-    const k = f.business_capability ?? TERMS.noArea;
-    byArea.set(k, [...(byArea.get(k) ?? []), f]);
-  });
-  const groups = [...byArea.entries()].map(([k, rows]) => ({ key: k, title: k, rows }));
+  const byId = useMemo(() => new Map([...(sources.data?.items ?? []), ...(targets.data?.items ?? [])].map((f): [string, Feature] => [f.id, f])),
+    [sources.data, targets.data]);
+  const matches = (...names: (string | undefined)[]) => !q || names.some((n) => n?.toLowerCase().includes(q));
+  const maps = (mappings.data?.items ?? []).filter((m) => matches(m.source_feature.name, m.source_feature.key, ...m.candidates.map((c) => c.feature.name)));
+
+  // the features of B: every pair, and the features not compared yet
+  const rowsB = useMemo(() => {
+    const paired = new Set(maps.map((m) => m.source_feature.id));
+    const rows: RowB[] = maps.map((m) => ({
+      id: m.source_feature.id, name: m.source_feature.name, sub: where(byId.get(m.source_feature.id)),
+      area: m.source_feature.business_capability ?? TERMS.noArea, status: m.source_feature.status,
+      a: m.relation_type === 'NO_EQUIVALENT' ? [] : m.candidates.map((c) => c.feature.name), gaps: m.open_gaps,
+    }));
+    (sources.data?.items ?? []).filter((f) => f.active && !paired.has(f.id) && matches(f.name, f.key)).forEach((f) => rows.push({
+      id: f.id, name: f.name, sub: where(f), area: f.business_capability ?? TERMS.noArea, status: f.status, a: [], gaps: 0,
+    }));
+    return rows.sort((x, y) => RANK.indexOf(x.status) - RANK.indexOf(y.status) || x.name.localeCompare(y.name, 'en'));
+  }, [maps, sources.data, byId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownB = rowsB.filter((r) => shows(show, r.status));
+  const restB = show === 'todo' ? rowsB.filter((r) => !shows(show, r.status)) : [];
+
+  // the features of A, with the features of B they stand for
+  const forB = useMemo(() => {
+    const m = new Map<string, string[]>();
+    (mappings.data?.items ?? []).filter((x) => x.relation_type !== 'NO_EQUIVALENT')
+      .forEach((x) => x.candidates.forEach((c) => m.set(c.feature.id, [...(m.get(c.feature.id) ?? []), x.source_feature.name])));
+    return m;
+  }, [mappings.data]);
+  const rowsA = (targets.data?.items ?? []).filter((f) => f.active && matches(f.name, f.key))
+    .sort((x, y) => (x.business_capability ?? '').localeCompare(y.business_capability ?? '', 'en') || x.name.localeCompare(y.name, 'en'));
+
+  const countB = (sources.data?.items ?? []).filter((f) => f.active).length;
+  const countA = (targets.data?.items ?? []).filter((f) => f.active).length;
+  const loaded = !!mappings.data && !!sources.data;
+  const error = mappings.error ?? sources.error ?? targets.error;
+
+  const rowB = (r: RowB) => (
+    <tr key={r.id} className={open === r.id ? 'is-selected' : undefined}>
+      <td>
+        <button type="button" className="link-cell" onClick={() => set('open', r.id)} aria-haspopup="dialog">
+          <span><strong>{r.name}</strong>{r.sub && <span className="small muted">{r.sub}</span>}</span>
+        </button>
+      </td>
+      <td className="muted">{r.area}</td>
+      <td><Pill kind="status" value={r.status} /></td>
+      <td>{r.a.length ? r.a.join(', ') : <span className="muted">None</span>}</td>
+      <td className="actions">{r.gaps}</td>
+    </tr>
+  );
 
   return (
     <div className="page">
-      <PageHeader
-        title={pageTitle('features')}
-        subtitle="Every feature the tool found in the code of B and of A, by area."
-        actions={<button className="btn" onClick={() => setAdding(true)} disabled={!app}><Icon name="plus" size={16} />Add a feature by hand</button>}
-      />
+      <FeaturesHeader title={pageTitle('features')} mappings={mappings.data?.items ?? []} show={show}
+                      onShow={(v) => { set('show', v === 'todo' ? null : v); setUnfolded(false); }}
+                      q={get('q')} onSearch={(v) => set('q', v)} onAdd={() => setAdding(true)}
+                      right={<Segmented label="Application" value={side} onChange={(v) => set('side', v)} options={[
+                        { value: 'B' as Side, label: 'Found in B', count: countB },
+                        { value: 'A' as Side, label: 'Found in A', count: countA },
+                      ]} />} />
 
-      <Segmented label="Application" value={side} onChange={(v) => set('side', v)} options={(['B', 'A'] as const).map((x) => ({
-        value: x, label: <><SideMark side={x} /> Found in {x}</>,
-      }))} />
-
-      <FilterBar
-        search={<SearchField value={q} onChange={(v) => set('q', v)} placeholder="Search by name, key or endpoint" />}
-        status={<Select label="Status" value={status} onChange={(v) => set('status', v)}
-                        options={[['', 'All'], ...Object.entries(STATUS_LABEL)]} />}
-        area={<Select label="Area" value={capability} onChange={(v) => set('capability', v)}
-                      options={[['', 'All'], ...(caps.data ?? []).map((c): [string, string] => [c, c])]} />}
-        count={list.data && `${list.data.total} ${list.data.total === 1 ? 'feature' : 'features'}`}
-      />
-
-      <ErrorNote error={list.error} />
-      {list.loading && !list.data && <Loading />}
-      {list.data && (
-        <DataList
-          label="Features"
-          columns={[{ label: 'Feature', width: 'minmax(0, 1fr)' }, { label: 'Labels', width: '260px', end: true }, { label: 'Status', width: '150px', end: true }]}
-          groups={groups}
-          rowKey={(f) => f.id}
-          selected={open}
-          onOpen={(f) => set('open', f.id)}
-          cells={(f) => [
-            <RowMain title={f.name} meta={f.description?.split(/;\s+/).filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && '; '}<DescriptionPart text={part} /></Fragment>)} />,
-            <>
-              {f.manual && <Tag tone="wa">Manual</Tag>}
-              {f.components?.secured && <Tag title="Authorization rules detected">Authorization</Tag>}
-              <Tag mono>{f.evidence_count} evidence</Tag>
-            </>,
-            <Pill kind="status" value={f.status} />,
-          ]}
-          empty={(
-            <Empty icon="features" title="No features">
-              <p>The catalog is built during analysis. If an analysis has already run, change the filters.</p>
-            </Empty>
-          )}
-          footer={list.data.total > LIMIT && (
-            <>
-              <span>Showing {(page - 1) * LIMIT + 1}&ndash;{Math.min(page * LIMIT, list.data.total)} of {list.data.total}</span>
-              <Pager page={page} total={list.data.total} limit={LIMIT} onPage={setPage} />
-            </>
-          )}
-        />
+      <ErrorNote error={error} />
+      {!loaded && !error && <Loading />}
+      {loaded && side === 'B' && (
+        rowsB.length === 0
+          ? <Empty icon="features" title={q ? 'No feature matches' : 'No features'}><p>{q ? 'Change or clear the search.' : 'The list is built when an analysis runs.'}</p></Empty>
+          : (
+            <div className="panel table-panel">
+              <table className="table">
+                <thead><tr><th>Feature in B</th><th>{TERMS.area}</th><th>State in A</th><th>Counterpart in A</th><th className="actions">Open gaps</th></tr></thead>
+                <tbody>
+                  {shownB.map(rowB)}
+                  {unfolded && restB.map(rowB)}
+                </tbody>
+              </table>
+              {shownB.length === 0 && !unfolded && <p className="small muted table-foot">Nothing left to do.</p>}
+              {restB.length > 0 && (
+                <div className="table-foot is-fold">
+                  <button type="button" className="fold small" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+                    <Icon name={unfolded ? 'chevronDown' : 'forward'} size={15} />{unfolded ? 'Hide' : 'Show'} {foldedWords(restB.map((r) => r.status))}
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+      )}
+      {loaded && side === 'A' && (
+        rowsA.length === 0
+          ? <Empty icon="features" title={q ? 'No feature matches' : 'No features'}><p>{q ? 'Change or clear the search.' : 'The list is built when an analysis runs.'}</p></Empty>
+          : (
+            <div className="panel table-panel">
+              <table className="table">
+                <thead><tr><th>Feature in A</th><th>{TERMS.area}</th><th>Stands for in B</th><th className="actions">Evidence</th></tr></thead>
+                <tbody>
+                  {rowsA.map((f) => (
+                    <tr key={f.id} className={open === f.id ? 'is-selected' : undefined}>
+                      <td>
+                        <button type="button" className="link-cell" onClick={() => set('open', f.id)} aria-haspopup="dialog">
+                          <span><strong>{f.name}</strong>{where(f) && <span className="small muted">{where(f)}</span>}</span>
+                        </button>
+                      </td>
+                      <td className="muted">{f.business_capability ?? TERMS.noArea}</td>
+                      <td>{forB.get(f.id)?.join(', ') ?? <span className="muted">Only in A</span>}</td>
+                      <td className="actions">{f.evidence_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
       )}
 
       {side === 'B'
-        ? <FeatureOfB id={open} onClose={() => set('open', null)} onChanged={list.reload} />
+        ? <FeatureOfB id={open} onClose={() => set('open', null)} onChanged={reload} />
         : <FeatureDrawer id={open} onClose={() => set('open', null)} />}
-      {app && <AddFeatureDrawer open={adding} appId={app.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); list.reload(); }} />}
+      <AddFeatureDrawer open={adding} appId={(side === 'B' ? source : target)?.id} side={side} projectId={projectId}
+                        onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />
     </div>
   );
 }
@@ -251,35 +303,5 @@ export function RunList({ runs, withFeature, selected, onOpen }: {
         <Pill kind="run" value={r.result} />,
       ]}
     />
-  );
-}
-
-function AddFeatureDrawer({ open, appId, onClose, onDone }: { open: boolean; appId: string; onClose: () => void; onDone: () => void }) {
-  const [key, setKey] = useState('');
-  const [name, setName] = useState('');
-  const [cap, setCap] = useState('');
-  const [desc, setDesc] = useState('');
-  const [error, setError] = useState<string>();
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      await api.createFeature(appId, { key, name, business_capability: cap || undefined, description: desc || undefined });
-      setKey(''); setName(''); setCap(''); setDesc('');
-      onDone();
-    } catch (err) { setError((err as Error).message); }
-  };
-  return (
-    <Drawer open={open} onClose={onClose} title="Add a feature by hand">
-      <form className="stack" onSubmit={submit}>
-        <p className="small muted">For a feature the team knows about that the analysis did not find. A feature added by hand stays
-          when the next analysis runs.</p>
-        <label className="field"><span>Key</span><input required value={key} onChange={(e) => setKey(e.target.value)} placeholder="customer.merge" /></label>
-        <label className="field"><span>Name</span><input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Customer — duplicate merging" /></label>
-        <label className="field"><span>{TERMS.area}</span><input value={cap} onChange={(e) => setCap(e.target.value)} placeholder="Customer Management" /></label>
-        <label className="field"><span>Description</span><textarea rows={3} value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
-        {error && <div className="note error">{error}</div>}
-        <div className="row-end"><button className="btn primary">Add feature</button></div>
-      </form>
-    </Drawer>
   );
 }

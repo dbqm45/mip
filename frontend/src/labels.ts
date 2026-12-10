@@ -84,9 +84,9 @@ export const STATES = {
   },
   /** how much of one layer of a feature (API, data, tests…) A has */
   coverage: {
-    FULL: { label: 'Covered', tone: 'ok', icon: 'check' },
-    PARTIAL: { label: 'Partly covered', tone: 'wa', icon: 'half' },
-    NONE: { label: 'Not in A yet', tone: 'bad', icon: 'empty' },
+    FULL: { label: 'Covered', tone: 'ok', icon: 'check', color: '#1f9d55' },
+    PARTIAL: { label: 'Partly covered', tone: 'wa', icon: 'half', color: '#e0a100' },
+    NONE: { label: 'Not in A yet', tone: 'bad', icon: 'empty', color: '#d6453d' },
     NOT_APPLICABLE: { label: 'Not applicable', tone: 'neu', icon: 'dash' },
   },
   /** a readiness criterion */
@@ -263,7 +263,8 @@ export const STATES = {
   /** a row of the reference list, found in the code or not */
   reference: {
     FOUND: { label: 'Found', tone: 'ok', icon: 'check' },
-    NOT_FOUND: { label: 'Not found', tone: 'bad', icon: 'cross' },
+    NOT_FOUND: { label: 'Missing', tone: 'bad', icon: 'empty' },
+    MISSING: { label: 'Missing', tone: 'bad', icon: 'empty' },
   },
 } satisfies Record<string, Record<string, StateSpec>>;
 
@@ -289,6 +290,11 @@ export const STATUS_ORDER = [
 ];
 
 export const DIMENSIONS = ['API', 'BACKEND', 'FRONTEND', 'DATA', 'INTEGRATION', 'SECURITY', 'TESTING'] as const;
+/** The layers of a pair, as the columns of Features · By layer: how it is built, then what it does. */
+export const LAYER_COLUMNS = ['BACKEND', 'API', 'FRONTEND', 'DATA', 'INTEGRATION', 'SECURITY', 'TESTING', 'FUNCTIONAL'] as const;
+export const LAYER_SHORT: Record<string, string> = {
+  BACKEND: 'Backend', API: 'API', FRONTEND: 'UI', DATA: 'Data', INTEGRATION: 'Integr.', SECURITY: 'Security', TESTING: 'Tests', FUNCTIONAL: 'Behav.',
+};
 
 export const DIMENSION_LABEL: Record<string, string> = {
   FUNCTIONAL: 'Functionality',

@@ -1,122 +1,118 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api, Mapping } from '../api';
 import { useAsync, useUrlFilters } from '../hooks';
-import {
-  Confidence, CoverageLegend, CoverageStrip, DataList, Empty, ErrorNote, FilterBar, Loading, PageHeader, Pager, Pill, RowMain, SearchField,
-  Select, SideMark, Tag,
-} from '../components/ui';
-import { RELATION_LABEL, REVIEW_LABEL, STATUS_LABEL, TERMS } from '../labels';
+import { Empty, ErrorNote, ExportButton, Loading, Pill, StateDot } from '../components/ui';
+import { AddFeatureDrawer, FeaturesHeader, foldedWords, RANK, Show, shows } from '../components/FeaturesChrome';
+import { Icon } from '../components/icons';
+import { LAYER_COLUMNS, LAYER_LABEL, LAYER_SHORT, pct, stateOf } from '../labels';
 import { FeaturePanel } from '../components/FeaturePanel';
 import { pageTitle, useProject } from './ProjectLayout';
 
-/** Features, by layer: each feature of B, what A has for it, and how far A covers each layer (API, data, tests…). */
+/** Features, by layer: each feature of B, what A has for it, and how far A covers each layer of it (backend, API, UI…). */
 
-const LIMIT = 50;
+const pending = (m: Mapping) => m.review_status === 'PENDING' || m.review_status === 'NEEDS_REVIEW';
+
+/** One layer of a pair: a dot in the colour of how far A covers it, or a dash where the layer does not apply. */
+function LayerCell({ value, layer }: { value?: string; layer: string }) {
+  const c = value ?? 'NOT_APPLICABLE';
+  const label = `${LAYER_LABEL[layer] ?? layer}: ${stateOf('coverage', c).label}`;
+  if (c === 'NOT_APPLICABLE') return <span className="muted" title={label}><span className="sr-only">{label}</span><span aria-hidden>–</span></span>;
+  return <span role="img" aria-label={label} title={label}><StateDot kind="coverage" value={c} /></span>;
+}
 
 export function MappingPage() {
-  const { projectId, dashboard, refresh } = useProject();
-  const [page, setPage] = useState(1);
-  const { params, set: setParam } = useUrlFilters({}, () => setPage(1));
+  const { projectId, source, dashboard, refresh } = useProject();
+  const [adding, setAdding] = useState(false);
+  const { params, get, set } = useUrlFilters({});
   const review = params.get('review') === '1';
-  const capability = params.get('capability') ?? '';
-  const status = params.get('status') ?? '';
-  const q = params.get('q') ?? '';
+  const show = (params.get('show') as Show) || (review ? 'all' : 'todo');
+  const q = get('q').toLowerCase();
   const openId = params.get('open');
+  const [unfolded, setUnfolded] = useState(false);
+  const list = useAsync(() => api.allMappings(projectId), [projectId, dashboard?.latest_analysis?.id]);
 
-  const caps = useAsync(() => api.capabilities(projectId), [projectId]);
-  const list = useAsync(
-    () => api.mappings(projectId, {
-      review_status: review ? 'PENDING,NEEDS_REVIEW' : undefined, capability: capability || undefined,
-      feature_status: status || undefined, q: q || undefined, page, limit: LIMIT,
-    }),
-    [projectId, review, capability, status, q, page, dashboard?.latest_analysis?.id],
-  );
+  const found = useMemo(() => (list.data?.items ?? [])
+    .filter((m) => (!review || pending(m)) && (!q || [m.source_feature.name, m.source_feature.key, ...m.candidates.map((c) => c.feature.name)].some((x) => x.toLowerCase().includes(q))))
+    .sort((x, y) => RANK.indexOf(x.source_feature.status) - RANK.indexOf(y.source_feature.status) || x.source_feature.name.localeCompare(y.source_feature.name, 'en')),
+  [list.data, review, q]);
+  const shown = found.filter((m) => shows(show, m.source_feature.status));
+  const rest = show === 'todo' ? found.filter((m) => !shows(show, m.source_feature.status)) : [];
+
+  const row = (m: Mapping) => {
+    const none = m.relation_type === 'NO_EQUIVALENT' || !m.candidates.length;
+    const byDesign = m.source_feature.status === 'DIFFERENT_BY_DESIGN';
+    return (
+      <tr key={m.id} className={openId === m.id ? 'is-selected' : undefined}>
+        <td>
+          <button type="button" className="link-cell" onClick={() => set('open', m.id)} aria-haspopup="dialog">
+            <span><strong className="ellipsis">{m.source_feature.name}</strong>{pending(m) && <span className="small review-flag">To check</span>}</span>
+          </button>
+        </td>
+        <td>{none
+          ? <span className={byDesign ? 'muted' : 'bad-text'}>{byDesign ? 'Left out on purpose' : 'None'}</span>
+          : <span className="ellipsis">{m.candidates.map((c) => c.feature.name).join(', ')}</span>}</td>
+        <td><Pill kind="status" value={m.source_feature.status} /></td>
+        {LAYER_COLUMNS.map((d) => <td key={d} className="layer-cell"><LayerCell value={m.coverage[d]} layer={d} /></td>)}
+        <td className="actions">{none ? <span className="muted" aria-label="Not applicable">–</span> : pct(m.confidence)}</td>
+      </tr>
+    );
+  };
 
   return (
     <div className="page">
-      <PageHeader
-        title={pageTitle('features')}
-        subtitle="Every feature of B, what A has for it, and how far A covers each layer of it."
-        actions={<CoverageLegend />}
-      />
-
-      <FilterBar
-        search={<SearchField value={q} onChange={(v) => setParam('q', v)} placeholder="Search features, e.g. export" />}
-        toggles={(
-          <label className="check toggle">
-            <input type="checkbox" checked={review} onChange={(e) => setParam('review', e.target.checked ? '1' : null)} />
-            Only pairs to check
-          </label>
-        )}
-        status={<Select label="State" value={status} onChange={(v) => setParam('status', v)}
-                        options={[['', 'All'], ...Object.entries(STATUS_LABEL).filter(([k]) => k !== 'IDENTIFIED')]} />}
-        area={<Select label="Area" value={capability} onChange={(v) => setParam('capability', v)}
-                      options={[['', 'All'], ...(caps.data ?? []).map((c): [string, string] => [c, c])]} />}
-        count={list.data && `${list.data.total} ${list.data.total === 1 ? 'feature' : 'features'}`}
-      />
+      <FeaturesHeader title={pageTitle('features')} mappings={(list.data?.items ?? []).filter((m) => !review || pending(m))}
+                      show={show} onShow={(v) => { set('show', v === (review ? 'all' : 'todo') ? null : v); setUnfolded(false); }}
+                      q={get('q')} onSearch={(v) => set('q', v)} onAdd={() => setAdding(true)}
+                      right={<label className="check"><input type="checkbox" checked={review} onChange={(e) => set('review', e.target.checked ? '1' : null)} /> Only pairs to check</label>} />
 
       <ErrorNote error={list.error} />
       {list.loading && !list.data && <Loading />}
-      {list.data && (
-        <DataList
-          label="Features of B and what A has for them"
-          wide
-          columns={[
-            { label: <><SideMark side="B" /> Feature in B</>, width: 'minmax(0, 1.3fr)' },
-            { label: 'Pair', width: '140px' },
-            { label: <><SideMark side="A" /> In A</>, width: 'minmax(0, 1.2fr)' },
-            { label: 'Layers', width: '150px' },
-            { label: 'State', width: '190px', end: true },
-          ]}
-          rows={list.data.items}
-          rowKey={(m) => m.id}
-          selected={openId}
-          onOpen={(m) => setParam('open', m.id)}
-          cells={mappingCells}
-          empty={(
-            <Empty icon="mapping" title={dashboard?.latest_analysis ? 'Nothing matches the filters' : 'No analysis results'}>
-              <p>{dashboard?.latest_analysis ? 'Change or clear the filters.' : 'Run an analysis on the Overview page.'}</p>
-            </Empty>
+      {list.data && found.length === 0 && (
+        <Empty icon="mapping" title={dashboard?.latest_analysis ? 'Nothing matches' : 'No analysis results'}>
+          <p>{dashboard?.latest_analysis ? 'Change or clear the search.' : 'Run an analysis on the Overview page.'}</p>
+        </Empty>
+      )}
+      {found.length > 0 && (
+        <div className="panel table-panel">
+          <div className="table-head">
+            <div className="legend" aria-label="What the dots mean">
+              {(['FULL', 'PARTIAL', 'NONE'] as const).map((c) => (
+                <span key={c}><StateDot kind="coverage" value={c} />{c === 'FULL' ? 'In A' : c === 'PARTIAL' ? 'Partly in A' : 'Not in A'}</span>
+              ))}
+              <span>– does not apply</span>
+              <span>Sure: how sure the tool is of the pair</span>
+            </div>
+            <ExportButton format="CSV" href={api.exportUrl(projectId, 'csv')} />
+          </div>
+          <div className="table-scroll">
+            <table className="table layer-table">
+              <thead>
+                <tr>
+                  <th>Feature in B</th><th>Counterpart in A</th><th>State</th>
+                  {LAYER_COLUMNS.map((d) => <th key={d} className="layer-cell" title={LAYER_LABEL[d] ?? d}>{LAYER_SHORT[d]}</th>)}
+                  <th className="actions">Sure</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(row)}
+                {unfolded && rest.map(row)}
+              </tbody>
+            </table>
+          </div>
+          {shown.length === 0 && !unfolded && <p className="small muted table-foot">Nothing left to do.</p>}
+          {rest.length > 0 && (
+            <div className="table-foot is-fold">
+              <button type="button" className="fold small" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}>
+                <Icon name={unfolded ? 'chevronDown' : 'forward'} size={15} />{unfolded ? 'Hide' : 'Show'} {foldedWords(rest.map((m) => m.source_feature.status))}
+              </button>
+            </div>
           )}
-          footer={list.data.total > LIMIT && (
-            <>
-              <span>Showing {(page - 1) * LIMIT + 1}&ndash;{Math.min(page * LIMIT, list.data.total)} of {list.data.total}</span>
-              <Pager page={page} total={list.data.total} limit={LIMIT} onPage={setPage} />
-            </>
-          )}
-        />
+        </div>
       )}
 
-      <FeaturePanel mappingId={openId} onClose={() => setParam('open', null)} onChanged={() => { list.reload(); refresh(); }} />
+      <AddFeatureDrawer open={adding} appId={source?.id} side="B" projectId={projectId} onClose={() => setAdding(false)}
+                        onDone={() => { setAdding(false); list.reload(); }} />
+      <FeaturePanel mappingId={openId} onClose={() => set('open', null)} onChanged={() => { list.reload(); refresh(); }} />
     </div>
   );
-}
-
-function mappingCells(m: Mapping) {
-  const pending = m.review_status === 'PENDING' || m.review_status === 'NEEDS_REVIEW';
-  return [
-    <RowMain
-      title={m.source_feature.name}
-      meta={<>
-          {m.source_feature.business_capability}
-          {m.method === 'llm' && (m.llm_usage?.model === 'demo-mock'
-            ? <> · <span className="method-llm" title="Simulated model assessment in demo data, no API call">AI simulation</span></>
-            : <> · <span className="method-llm" title="Claude read the code on both sides">AI read the code</span></>)}
-          {m.method === 'heuristic_fallback' && <> · <span className="method-fallback" title="The AI analysis failed; names were compared instead">names only</span></>}
-          {m.findings.length > 0 && <> · {m.findings.length} {m.findings.length === 1 ? 'difference' : 'differences'}</>}
-      </>}
-    />,
-    <Tag tone={m.relation_type === 'NO_EQUIVALENT' ? 'bad' : undefined}>{RELATION_LABEL[m.relation_type]}</Tag>,
-    <div className="map-tgt">
-      {m.candidates.length
-        ? m.candidates.map((c) => <span key={c.feature.id}>{c.feature.name}</span>)
-        : <span className="muted">{TERMS.noEquivalent}</span>}
-      {m.relation_type !== 'NO_EQUIVALENT' && <Confidence value={m.confidence} />}
-    </div>,
-    <CoverageStrip coverage={m.coverage} compact />,
-    <div className="map-status">
-      <Pill kind="status" value={m.source_feature.status} />
-      {pending && <span className="small review-flag">{REVIEW_LABEL[m.review_status]} ›</span>}
-    </div>,
-  ];
 }
