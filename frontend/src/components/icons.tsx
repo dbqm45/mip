@@ -14,6 +14,8 @@ const PATHS: Record<string, string[]> = {
   search: ['M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0', 'm20 20-3.5-3.5'],
   back: ['m15 6-6 6 6 6'],
   forward: ['m9 6 6 6-6 6'],
+  arrow: ['M5 12h14', 'm13 6 6 6-6 6'],
+  clock: ['M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16', 'M12 8v4l3 2'],
   chevronDown: ['m7 10 5 5 5-5'],
   check: ['M5 12.5l4.5 4.5L19 7.5'],
   // the five migration states: covered (check), partial (half), differs (neq), missing (empty), by design (ban)
