@@ -266,6 +266,19 @@ export const STATES = {
     NOT_FOUND: { label: 'Missing', tone: 'bad', icon: 'empty' },
     MISSING: { label: 'Missing', tone: 'bad', icon: 'empty' },
   },
+  /** what the tool does with a thing (Apps & repositories): reads it or never does, and what closing removes or keeps */
+  reach: {
+    READ: { label: 'Read', tone: 'ok', icon: 'check' },
+    NEVER_READ: { label: 'Never read', tone: 'neu', icon: 'ban' },
+    REMOVED: { label: 'Removed', tone: 'bad', icon: 'cross' },
+    STAYS: { label: 'Stays', tone: 'ok', icon: 'check' },
+    SWITCHED_OFF: { label: 'Switched off', tone: 'neu', icon: 'ban' },
+  },
+  /** a change somebody asked for (Activity): it went through, or it was refused or failed */
+  audit: {
+    OK: { label: 'Went through', tone: 'ok', icon: 'check' },
+    REFUSED: { label: 'Refused', tone: 'bad', icon: 'cross' },
+  },
 } satisfies Record<string, Record<string, StateSpec>>;
 
 export type StateKind = keyof typeof STATES;
@@ -416,7 +429,8 @@ export const TEST_RESULT_LABEL: Record<string, string> = Object.fromEntries(
 export const AGENT_LABEL: Record<string, string> = {
   architecture_discovery: 'Architecture',
   feature_discovery: 'Feature discovery',
-  semantic_mapping: 'Semantic mapping',
+  semantic_mapping: 'Pairing by meaning',
+  behavioral_analysis: 'Comparing behaviour',
   gap_analysis: 'Gap analysis',
   recommendation: 'Recommendations',
 };

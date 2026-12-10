@@ -784,3 +784,15 @@ export function Select({ value, onChange, options, label }: {
     </label>
   );
 }
+
+/** Lines that each start with the icon of a state, in its colour: what the tool reads, what closing removes. */
+export function StateList({ kind, items }: { kind: StateKind; items: { value: string; text: ReactNode }[] }) {
+  return (
+    <ul className="state-list">
+      {items.map((it, i) => {
+        const st = stateOf(kind, it.value);
+        return <li key={i}><span className={`tone-${st.tone}`} title={st.label}><Icon name={st.icon} size={15} stroke={2.2} /></span><span>{it.text}</span></li>;
+      })}
+    </ul>
+  );
+}

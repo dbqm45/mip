@@ -30,6 +30,8 @@ The sidebar asks the questions of a migration, in order: *What is in A?* (Featur
 under Overview and Decisions. Pages that answer one question are one menu entry with views, shown as tabs under the
 title (`HUBS` and `HubLayout` in `ProjectLayout.tsx`): Features (Side by side · List · By layer), Readiness (Criteria ·
 Exit plan · How it was analysed) and History (Timeline · Analysis runs). Old addresses redirect to the new ones.
+The pages outside a project (Projects, New project, Activity) have a sidebar of their own with Projects and Activity
+(`WorkspaceLayout`); both sidebars end with the person (`SidebarUser`).
 
 ## Tones and tokens
 
@@ -63,6 +65,7 @@ All in `frontend/src/components/ui.tsx`.
 |---|---|
 | Top of every page: back link, title, subtitle, analysis context, actions | `PageHeader`, `AnalysisContext`, `AppsContext` |
 | A state | `Pill` (icon + word from `STATES`), `StateDot` beside a word, `StateKey` (feature states: counts or meanings), `CountKey` (counts of any other kind, under its `StatusBar`) |
+| Lines that each start with the icon of a state (what the tool reads, what closing removes) | `StateList` |
 | A feature of B and its counterpart in A | `PairRow` (`bNone` when B has nothing, e.g. new in A); opened in `FeaturePanel` (`components/FeaturePanel.tsx`) |
 | The top of the three views of Features: search, *Add a feature by hand*, tabs by state, meanings | `FeaturesHeader`, `AddFeatureDrawer` (`components/FeaturesChrome.tsx`) |
 | Views of one page, or a choice between a few | the hub tabs of `PageHeader`; `Segmented` |

@@ -5,7 +5,7 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import { ProjectsPage } from './pages/Projects';
 import { NewProjectPage } from './pages/NewProject';
-import { HubLayout, ProjectLayout } from './pages/ProjectLayout';
+import { HubLayout, ProjectLayout, WorkspaceLayout } from './pages/ProjectLayout';
 import { OverviewPage } from './pages/Overview';
 import { ExitPlanPage } from './pages/ExitPlan';
 import { QueuePage } from './pages/Queue';
@@ -35,9 +35,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<ProjectsPage />} />
-        <Route path="/projects/new" element={<NewProjectPage />} />
-        <Route path="/activity" element={<ActivityPage />} />
+        <Route element={<WorkspaceLayout />}>
+          <Route path="/" element={<ProjectsPage />} />
+          <Route path="/projects/new" element={<NewProjectPage />} />
+          <Route path="/activity" element={<ActivityPage />} />
+        </Route>
         <Route path="/p/:projectId" element={<ProjectLayout />}>
           <Route index element={<OverviewPage />} />
           <Route path="decisions" element={<QueuePage />} />

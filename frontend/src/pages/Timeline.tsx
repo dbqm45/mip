@@ -3,6 +3,7 @@ import { api, TimelineEvent } from '../api';
 import { useAsync, useUrlFilters } from '../hooks';
 import { Empty, ErrorNote, FilterBar, Loading, PageHeader, Pill, SearchField, TimelineCards, TimelineEntry } from '../components/ui';
 import { stateOf } from '../labels';
+import { RunAnalysis } from './Overview';
 import { pageTitle, useProject } from './ProjectLayout';
 
 /** Migration timeline: what happened to this migration, newest first, narrowed by the kind of event. */
@@ -44,10 +45,7 @@ export function TimelinePage() {
 
   return (
     <div className="page">
-      <PageHeader
-        title={pageTitle('history')}
-        subtitle="What happened to this migration: analyses, decisions, readiness statements and pushes to the repositories."
-      />
+      <PageHeader title={pageTitle('history')} actions={<RunAnalysis />} />
       {events.length > 0 && (
         <FilterBar
           search={<SearchField value={get('q')} onChange={(v) => set('q', v)} placeholder="Search events" />}
