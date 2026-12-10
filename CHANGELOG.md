@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.5] — 2026-12-10
+### Added
+- **frontend:** bring projects, activity, analysis runs and setup to the new design (#12)
+
 ## [0.1.4] — 2026-12-10
 ### Added
 - **frontend:** bring features, architecture and reference list to the new design (#11)
