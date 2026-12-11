@@ -91,27 +91,28 @@ export function HubLayout({ hub }: { hub: keyof typeof HUBS }) {
 export function SidebarUser() {
   const me = useAsync(() => api.me(), []);
   const [user, setU] = useState(getUser());
+  const avatar = <span className="avatar" aria-hidden><Icon name="user" size={15} /></span>;
   return (
     <>
       {me.data?.auth === 'alb-oidc' ? (
         // signed in through the company login: the name is the person's own and cannot be changed here
         <div className="sb-user" title={me.data.roles.length ? `Roles: ${me.data.roles.join(', ')}` : undefined}>
-          <span className="avatar" aria-hidden>{(me.data.name.trim()[0] ?? '?').toUpperCase()}</span>
+          {avatar}
           <span className="sb-user-text">
-            <span className="small muted">Signed in as</span>
             <strong className="sb-user-name">{me.data.name}</strong>
+            <span>Signed in</span>
           </span>
         </div>
       ) : me.data?.auth === 'dev' ? (
         // local work: sign in as anybody, with the groups chosen here (the roles follow from them)
         <div className="sb-user dev-user">
-          <span className="avatar" aria-hidden>{(user.trim()[0] ?? 'd').toUpperCase()}</span>
+          {avatar}
           <span className="sb-user-text">
-            <span className="small muted">Local sign-in{me.data.roles.length ? ` · ${me.data.roles.join(', ')}` : ''}</span>
             <input value={user} placeholder="dev" aria-label="Name"
                    onChange={(e) => setU(e.target.value)}
                    onBlur={() => { if (user !== getUser()) { setUser(user); window.location.reload(); } }}
                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+            <span>Local sign-in{me.data.roles.length ? ` · ${me.data.roles.join(', ')}` : ''}</span>
             {me.data.dev_groups.map((g) => (
               <label key={g} className="small dev-group">
                 <input type="checkbox" checked={getGroups().includes(g)}
@@ -124,11 +125,13 @@ export function SidebarUser() {
           </span>
         </div>
       ) : (
-        <label className="sb-user">
-          <span className="avatar" aria-hidden>{(user.trim()[0] ?? '?').toUpperCase()}</span>
+        // no sign-in (development): the name is only a claim, typed here; without one the server says "anonymous"
+        <label className="sb-user" title="Type a name to sign your decisions">
+          {avatar}
           <span className="sb-user-text">
-            <span className="small muted">Reviewer</span>
-            <input value={user} placeholder="Your name or login" onChange={(e) => { setU(e.target.value); setUser(e.target.value); }} />
+            <input value={user} placeholder="anonymous" aria-label="Your name or login"
+                   onChange={(e) => { setU(e.target.value); setUser(e.target.value); }} />
+            <span>Not signed in</span>
           </span>
         </label>
       )}
