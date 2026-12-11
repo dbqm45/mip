@@ -53,7 +53,7 @@ The screen is built from what people said, and says so:
   *Not known* is an answer, not an error, and is never turned into *Can move*.
 - **Threaten the deadline**: a feature that cannot move yet and is **not** said to be harmless for the switch-off. A sunset blocker
   nobody has answered counts as a threat: silence is not an answer. This is a reading, not a forecast of dates.
-- **By area**, **Waiting for** (who holds what back) and the list of features, which can be filtered and whose filters stay in the
+- **By domain**, **Waiting for** (who holds what back) and the list of features, which can be filtered and whose filters stay in the
   address.
 - **Set deadline** gives the distance to the date the switch-off is aimed at ("100 days left").
 

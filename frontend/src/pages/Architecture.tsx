@@ -77,9 +77,9 @@ export function ArchitecturePage() {
     const byId = new Map([...srcFeatures.data.items, ...tgtFeatures.data.items].map((f): [string, Feature] => [f.id, f]));
     const pairOf = new Map<string, Mapping>(mappings.data.items.map((m) => [m.source_feature.id, m]));
     const fromB = srcFeatures.data.items.filter((f) => f.active);
-    const areas = [...new Set(fromB.map((f) => f.business_capability ?? TERMS.noArea))].sort((a, b) => a.localeCompare(b, 'en'));
+    const areas = [...new Set(fromB.map((f) => f.business_capability ?? TERMS.noDomain))].sort((a, b) => a.localeCompare(b, 'en'));
     const rows = areas.map((area) => {
-      const list = fromB.filter((f) => (f.business_capability ?? TERMS.noArea) === area);
+      const list = fromB.filter((f) => (f.business_capability ?? TERMS.noDomain) === area);
       const inA = list.flatMap((f) => {
         const m = pairOf.get(f.id);
         return m && m.relation_type !== 'NO_EQUIVALENT' ? m.candidates.map((c) => backend(byId.get(c.feature.id))) : [];
@@ -94,7 +94,7 @@ export function ArchitecturePage() {
     const paired = new Set(mappings.data.items.flatMap((m) => m.candidates.map((c) => c.feature.id)));
     const onlyA = new Map<string, string[]>();
     tgtFeatures.data.items.filter((f) => f.active && !paired.has(f.id))
-      .forEach((f) => { const k = f.business_capability ?? TERMS.noArea; onlyA.set(k, [...(onlyA.get(k) ?? []), backend(f)]); });
+      .forEach((f) => { const k = f.business_capability ?? TERMS.noDomain; onlyA.set(k, [...(onlyA.get(k) ?? []), backend(f)]); });
     return { rows, onlyA: [...onlyA.entries()].map(([area, list]) => ({ area, a: [...new Set(list.filter(Boolean))] })), fromB, byId, pairOf };
   }, [srcFeatures.data, tgtFeatures.data, mappings.data]);
 
@@ -119,7 +119,7 @@ export function ArchitecturePage() {
 
   return (
     <div className="page">
-      <PageHeader title={pageTitle('architecture')} subtitle="Which services carry each area in B, and where that work lives in A." />
+      <PageHeader title={pageTitle('architecture')} subtitle="Which services carry each domain in B, and where that work lives in A." />
 
       <ErrorNote error={error} />
       {!model && !error && <Loading />}
@@ -136,7 +136,7 @@ export function ArchitecturePage() {
 
           <section className="panel arch-areas" aria-labelledby="by-area">
             <div className="arch-areas-head">
-              <h2 id="by-area">Services by area</h2>
+              <h2 id="by-area">Services by domain</h2>
               <span className="small muted">Follows the features: a service appears where its features are.</span>
             </div>
             {model.rows.map((r) => (

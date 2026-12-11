@@ -21,6 +21,9 @@ export const TERMS = {
   /** the business area a feature belongs to ("Category" is only the kind of a gap) */
   area: 'Area',
   noArea: 'No area',
+  /** the business domain a feature of B or A belongs to (an area is the group of a reference row or of the exit plan) */
+  domain: 'Domain',
+  noDomain: 'No domain',
 } as const;
 
 /** Where a feature works now, in Compare and Architecture (PresenceLegend): here, not here, partly, only on one side. */

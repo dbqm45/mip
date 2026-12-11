@@ -40,11 +40,11 @@ export function FeaturesPage() {
     const paired = new Set(maps.map((m) => m.source_feature.id));
     const rows: RowB[] = maps.map((m) => ({
       id: m.source_feature.id, name: m.source_feature.name, sub: where(byId.get(m.source_feature.id)),
-      area: m.source_feature.business_capability ?? TERMS.noArea, status: m.source_feature.status,
+      area: m.source_feature.business_capability ?? TERMS.noDomain, status: m.source_feature.status,
       a: m.relation_type === 'NO_EQUIVALENT' ? [] : m.candidates.map((c) => c.feature.name), gaps: m.open_gaps,
     }));
     (sources.data?.items ?? []).filter((f) => f.active && !paired.has(f.id) && matches(f.name, f.key)).forEach((f) => rows.push({
-      id: f.id, name: f.name, sub: where(f), area: f.business_capability ?? TERMS.noArea, status: f.status, a: [], gaps: 0,
+      id: f.id, name: f.name, sub: where(f), area: f.business_capability ?? TERMS.noDomain, status: f.status, a: [], gaps: 0,
     }));
     return rows.sort((x, y) => RANK.indexOf(x.status) - RANK.indexOf(y.status) || x.name.localeCompare(y.name, 'en'));
   }, [maps, sources.data, byId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -98,7 +98,7 @@ export function FeaturesPage() {
           : (
             <div className="panel table-panel">
               <table className="table">
-                <thead><tr><th>Feature in B</th><th>{TERMS.area}</th><th>State in A</th><th>Counterpart in A</th><th className="actions">Open gaps</th></tr></thead>
+                <thead><tr><th>Feature in B</th><th>{TERMS.domain}</th><th>State in A</th><th>Counterpart in A</th><th className="actions">Open gaps</th></tr></thead>
                 <tbody>
                   {shownB.map(rowB)}
                   {unfolded && restB.map(rowB)}
@@ -121,7 +121,7 @@ export function FeaturesPage() {
           : (
             <div className="panel table-panel">
               <table className="table">
-                <thead><tr><th>Feature in A</th><th>{TERMS.area}</th><th>Stands for in B</th><th className="actions">Evidence</th></tr></thead>
+                <thead><tr><th>Feature in A</th><th>{TERMS.domain}</th><th>Stands for in B</th><th className="actions">Evidence</th></tr></thead>
                 <tbody>
                   {rowsA.map((f) => (
                     <tr key={f.id} className={open === f.id ? 'is-selected' : undefined}>
@@ -130,7 +130,7 @@ export function FeaturesPage() {
                           <span><strong>{f.name}</strong>{where(f) && <span className="small muted">{where(f)}</span>}</span>
                         </button>
                       </td>
-                      <td className="muted">{f.business_capability ?? TERMS.noArea}</td>
+                      <td className="muted">{f.business_capability ?? TERMS.noDomain}</td>
                       <td>{forB.get(f.id)?.join(', ') ?? <span className="muted">Only in A</span>}</td>
                       <td className="actions">{f.evidence_count}</td>
                     </tr>

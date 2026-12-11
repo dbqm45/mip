@@ -87,7 +87,7 @@ export function FeaturePanel({ mappingId, onClose, onChanged, tab: firstTab = 's
             subtitle={f && <>
               <Pill kind="status" value={f.status} />
               {waits && <Pill kind="queue" value={waits} />}
-              <span className="small muted">{f.business_capability ?? TERMS.noArea}</span>
+              <span className="small muted">{f.business_capability ?? TERMS.noDomain}</span>
             </>}
             footer={detail && <Decide detail={detail} r={r} pending={pending} busy={busy} comment={comment} setComment={setComment}
                                       expert={expert} decide={decide} decideRequirement={decideRequirement} showExit={() => setTab('exit')} />}>

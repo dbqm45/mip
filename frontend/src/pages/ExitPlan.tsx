@@ -116,8 +116,8 @@ export function ExitPlanPage() {
 
           <section className="decide-group" aria-labelledby="by-area">
             <div className="decide-group-head">
-              <h2 id="by-area">By area</h2>
-              <span>most at risk first, one area open at a time</span>
+              <h2 id="by-area">By domain</h2>
+              <span>most at risk first, one domain open at a time</span>
               <span className="toolbar-end">
                 <Segmented label="Show" value={show} onChange={(v) => { set('show', v || null); setUnfolded(undefined); }}
                            options={[{ value: '' as Show, label: 'All', count: c.in_scope },
@@ -139,7 +139,7 @@ export function ExitPlanPage() {
                       <span className="small muted">{plural(g.in_scope, 'feature')}</span>
                     </button>
                     <span className="exit-area-sum">
-                      <span className="exit-area-bar"><StatusBar dist={v} kind="featureVerdict" order={VERDICT_ORDER} label="Whether the features of this area can leave B" /></span>
+                      <span className="exit-area-bar"><StatusBar dist={v} kind="featureVerdict" order={VERDICT_ORDER} label="Whether the features of this domain can leave B" /></span>
                       <span className="small muted">{VERDICT_ORDER.filter((x) => v[x]).map((x) => `${stateOf('featureVerdict', x).label} ${v[x]}`).join(' · ')}</span>
                       {g.ready_to_commit ? <Tag tone="ok">Ready to commit</Tag> : <Tag>Not ready to commit</Tag>}
                     </span>
@@ -161,7 +161,7 @@ export function ExitPlanPage() {
                               <td><Pill kind="featureVerdict" value={i.verdict} /></td>
                               <td className="small">{plain(i.verdict_reason)}</td>
                               <td>{i.owner_team ? <span title={stateOf('ownerCertainty', i.owner_certainty).label}>{i.owner_team}{i.owner_certainty === 'PROBABLE' ? ' ?' : ''}</span> : <span className="muted">No owner</span>}</td>
-                              <td className="muted">{i.in_scope ? stateOf('sunsetBlocker', i.sunset_blocker).label : '—'}</td>
+                              <td className="muted">{!i.in_scope ? '—' : i.sunset_blocker === 'UNKNOWN' ? 'Not known' : stateOf('sunsetBlocker', i.sunset_blocker).label}</td>
                             </tr>
                           );
                         })}
@@ -203,7 +203,7 @@ export function ExitPlanPage() {
           <Drawer open={!!open && !openMapping} onClose={() => set('open', null)} wide title={open?.feature ?? ''}
                   subtitle={open && <>
                     <Pill kind="featureVerdict" value={open.verdict} />
-                    <Tag>{open.capability ?? TERMS.noArea}</Tag>
+                    <Tag>{open.capability ?? TERMS.noDomain}</Tag>
                   </>}>
             {open && <RequirementPanel key={open.requirement_id} requirementId={open.requirement_id} inline onChanged={changed} />}
           </Drawer>

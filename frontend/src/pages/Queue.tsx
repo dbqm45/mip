@@ -46,7 +46,7 @@ export function QueuePage() {
   const rest = items.filter((i) => !pairs.includes(i) && !findings.includes(i));
   const areas = useMemo(() => {
     const g = new Map<string, QueueItem[]>();
-    findings.forEach((i) => { const a = i.capability ?? TERMS.noArea; g.set(a, [...(g.get(a) ?? []), i]); });
+    findings.forEach((i) => { const a = i.capability ?? TERMS.noDomain; g.set(a, [...(g.get(a) ?? []), i]); });
     return [...g.entries()];
   }, [findings]);
   const isOpen = (area: string, n: number) => (unfolded ? unfolded.has(area) : n === 0);
@@ -210,7 +210,7 @@ export function QueuePage() {
                   <li key={keyOf(i)}>
                     <button type="button" className="queue-item sel-card" onClick={() => openItem(i)} aria-haspopup="dialog">
                       <strong>{i.feature}</strong>
-                      <span className="small muted">{i.label} · {i.capability ?? TERMS.noArea}</span>
+                      <span className="small muted">{i.label} · {i.capability ?? TERMS.noDomain}</span>
                       {i.outcome && <span className="row-wrap"><Pill kind="outcome" value={i.outcome} /></span>}
                     </button>
                   </li>
