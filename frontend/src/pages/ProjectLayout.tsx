@@ -194,8 +194,9 @@ export function ProjectLayout() {
         <Link to="/" className="sb-logo" aria-label="MIP: all projects"><MipMark /><span>MIP</span></Link>
         <Link to="" className="sb-project" aria-label={`Project ${project.data?.name ?? ''}: overview`}>
           <strong>{project.data?.name ?? '…'}</strong>
-          <span className="sb-project-apps"><SideMark side="B" /><span>{ctx.source?.name ?? 'Source'}</span></span>
-          <span className="sb-project-apps"><SideMark side="A" /><span>{ctx.target?.name ?? 'Target'}</span></span>
+          <span className="sb-project-apps" title={`${ctx.source?.name ?? 'Source'} → ${ctx.target?.name ?? 'Target'}`}>
+            <SideMark side="B" /><span>Legacy</span><span className="sb-project-link" aria-hidden /><SideMark side="A" /><span>Target</span>
+          </span>
         </Link>
 
         <nav className="sb-nav" aria-label="Views">
