@@ -172,7 +172,7 @@ export const STATES = {
     PENDING: { label: 'To confirm', tone: 'wa', icon: 'wait' },
     ACCEPTED: { label: 'Accepted', tone: 'ok', icon: 'check' },
     REJECTED: { label: 'Rejected', tone: 'bad', icon: 'cross' },
-    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
+    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'ban' },
     NEEDS_REVIEW: { label: 'Needs analysis', tone: 'wa', icon: 'wait' },
     NOT_REQUIRED: { label: 'No review needed', tone: 'neu', icon: 'dash' },
   },
@@ -207,13 +207,13 @@ export const STATES = {
   decision: {
     ACCEPT_MAPPING: { label: 'Mapping accepted', tone: 'ok', icon: 'check' },
     REJECT_MAPPING: { label: 'Mapping rejected', tone: 'bad', icon: 'cross' },
-    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
+    DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'ban' },
     NEEDS_REVIEW: { label: 'Sent back for analysis', tone: 'wa', icon: 'wait' },
     APPROVE_REQUIREMENT: { label: 'Requirement approved', tone: 'ok', icon: 'check' },
     WITHDRAW_REQUIREMENT: { label: 'Requirement withdrawn', tone: 'neu', icon: 'dash' },
     ACCEPT_ASSESSMENT: { label: 'Assessment accepted', tone: 'ok', icon: 'checkDouble' },
     ACCEPT_DEVIATION: { label: 'Deviation accepted', tone: 'ok', icon: 'check' },
-    RETIRE_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'dash' },
+    RETIRE_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'ban' },
     BLOCK: { label: 'Requirement blocked', tone: 'bad', icon: 'alert' },
     UNBLOCK: { label: 'Requirement unblocked', tone: 'neu', icon: 'dash' },
     REOPEN: { label: 'Requirement reopened', tone: 'wa', icon: 'wait' },
@@ -255,7 +255,7 @@ export const STATES = {
   },
   /** the kind of an event on the Timeline ("ai" is the accent colour there, also for a person's decision) */
   event: {
-    analysis: { label: 'Analysis', tone: 'pr', icon: 'history' },
+    analysis: { label: 'Analysis', tone: 'pr', icon: 'play' },
     decision: { label: 'Decision', tone: 'ai', icon: 'check' },
     attestation: { label: 'Readiness', tone: 'ok', icon: 'flag' },
     change: { label: 'Code change', tone: 'wa', icon: 'repo' },
