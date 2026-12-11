@@ -77,8 +77,11 @@ export function HubLayout({ hub }: { hub: keyof typeof HUBS }) {
   const ctx = useProject();
   const h = HUBS[hub];
   const base = `/p/${ctx.projectId}/${hub}`;
+  // the number of analysis runs beside their view
+  const runs = useAsync(() => (hub === 'history' ? api.analyses(ctx.projectId) : Promise.resolve(undefined)),
+    [hub, ctx.projectId, ctx.dashboard?.latest_analysis?.id, ctx.dashboard?.running_analysis?.id]);
   return (
-    <HubContext.Provider value={{ ...h, views: h.views.map((v) => ({ to: v.to ? `${base}/${v.to}` : base, label: v.label })) }}>
+    <HubContext.Provider value={{ ...h, views: h.views.map((v) => ({ to: v.to ? `${base}/${v.to}` : base, label: v.label, count: hub === 'history' && v.to === 'runs' ? runs.data?.length : undefined })) }}>
       <Outlet context={ctx} />
     </HubContext.Provider>
   );

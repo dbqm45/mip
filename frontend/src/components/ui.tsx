@@ -55,7 +55,7 @@ export function StatCard({ value, of, label, sub, tone, to, title, plain, state 
 }
 
 /** The screen a page belongs to when it is one view of several (HubLayout): its title, sentence and views. */
-export const HubContext = createContext<{ title: string; subtitle: string; views: { to: string; label: string }[] } | undefined>(undefined);
+export const HubContext = createContext<{ title: string; subtitle: string; views: { to: string; label: string; count?: number }[] } | undefined>(undefined);
 
 /**
  * The top of every page: an optional way back (or `eyebrow` above the title), the title, one sentence on what the page
@@ -85,7 +85,11 @@ export function PageHeader({ title, subtitle, back, eyebrow, context, actions, h
     <div className="page-head-wrap">
       {head}
       <nav className="views" aria-label={`${hub.title} views`}>
-        {hub.views.map((v) => <NavLink key={v.to} to={v.to} end className={({ isActive }) => (isActive ? 'active' : '')}>{v.label}</NavLink>)}
+        {hub.views.map((v) => (
+          <NavLink key={v.to} to={v.to} end className={({ isActive }) => (isActive ? 'active' : '')}>
+            {v.label}{v.count != null && <span className="n" aria-label={`(${v.count})`}>{v.count}</span>}
+          </NavLink>
+        ))}
       </nav>
     </div>
   );
