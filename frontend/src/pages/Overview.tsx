@@ -96,7 +96,7 @@ export function OverviewPage() {
   // the features of B by area, and the features of A that nothing in B points to
   const areas = new Map<string, Mapping[]>();
   (mappings.data?.items ?? []).forEach((m) => {
-    const a = m.source_feature.business_capability || TERMS.noArea;
+    const a = m.source_feature.business_capability || TERMS.noDomain;
     areas.set(a, [...(areas.get(a) ?? []), m]);
   });
   const paired = new Set((mappings.data?.items ?? []).flatMap((m) => m.candidates.map((c) => c.feature.id)));
@@ -146,7 +146,7 @@ export function OverviewPage() {
 
       <NextStep title={next.title} detail={next.detail} to={next.to} />
 
-      <Section title="By area" actions={<Link className="link" to="../features">See every feature</Link>}>
+      <Section title="By domain" actions={<Link className="link" to="../features">See every feature</Link>}>
         <div className="area-grid">
           {[...areas.entries()].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([area, list]) => {
             const ad: Record<string, number> = {};

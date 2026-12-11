@@ -21,7 +21,7 @@ interface Row {
   tgt: Item[];
 }
 
-const OTHER = TERMS.noArea;
+const OTHER = TERMS.noDomain;
 const toItem = (f: FeatureRef): Item => ({ id: f.id, name: f.name, key: f.key, status: f.status });
 const statusOf = (r: Row): MigrationStatus => r.mapping?.source_feature.status ?? 'IDENTIFIED';
 function buildRows(mappings: Mapping[], targets: Feature[]): Row[] {
@@ -124,7 +124,7 @@ export function ComparePage() {
       <FeaturesHeader title={pageTitle('features')} mappings={ofB.flatMap((r) => (r.mapping ? [r.mapping] : []))}
                       show={show} onShow={(v) => setParam('show', v === 'todo' ? null : v)}
                       q={params.get('q') ?? ''} onSearch={(v) => setParam('q', v)} onAdd={() => setAdding(true)}
-                      right={<Select label={TERMS.area} value={capability} onChange={(v) => setParam('capability', v || null)}
+                      right={<Select label={TERMS.domain} value={capability} onChange={(v) => setParam('capability', v || null)}
                                      options={[['', 'All'], ...capabilities.map((c): [string, string] => [c, c])]} />} />
 
       <ErrorNote error={error} />
@@ -171,7 +171,7 @@ export function ComparePage() {
                   <StateKey dist={dist} />
                 </div>
                 <StatusBar dist={dist} label={cap} />
-                {shown.length ? shown.map(pair) : <p className="small muted">Nothing left to do in this area.</p>}
+                {shown.length ? shown.map(pair) : <p className="small muted">Nothing left to do in this domain.</p>}
                 {rest.length > 0 && (
                   <div className="cmp-more">
                     <button type="button" className="fold small" aria-expanded={open} onClick={() => fold(cap)}>

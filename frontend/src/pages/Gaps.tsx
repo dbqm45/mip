@@ -139,7 +139,7 @@ export function GapPanel({ id, onClose, onChanged }: { id: string | null; onClos
               <Pill kind="severity" value={g.severity} />
               <Tag>{LAYER_LABEL[g.category] ?? g.category}</Tag>
               <Pill kind="gap" value={g.status} />
-              <span className="small muted">{g.feature.name} · {g.feature.business_capability ?? TERMS.noArea}</span>
+              <span className="small muted">{g.feature.name} · {g.feature.business_capability ?? TERMS.noDomain}</span>
             </>}
             footer={g && <>
               {g.recommendation_items[0] && <Link className="btn primary" to={`/p/${projectId}/backlog?open=${g.recommendation_items[0].id}`}>Open in backlog<Icon name="forward" size={16} /></Link>}

@@ -105,10 +105,10 @@ export function CoveragePage() {
               <div className="decide-group-head"><h2 id="extras">In the code, not on the list</h2><span>{r.extras.length} features of B nobody listed</span></div>
               <div className="panel table-panel">
                 <table className="table">
-                  <thead><tr><th>Feature in B</th><th>{TERMS.area}</th></tr></thead>
+                  <thead><tr><th>Feature in B</th><th>{TERMS.domain}</th></tr></thead>
                   <tbody>
                     {r.extras.map((f) => (
-                      <tr key={f.id}><td><strong>{f.name}</strong> <code className="muted">{f.key}</code></td><td className="muted">{f.capability ?? TERMS.noArea}</td></tr>
+                      <tr key={f.id}><td><strong>{f.name}</strong> <code className="muted">{f.key}</code></td><td className="muted">{f.capability ?? TERMS.noDomain}</td></tr>
                     ))}
                   </tbody>
                 </table>

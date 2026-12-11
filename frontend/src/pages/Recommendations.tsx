@@ -97,7 +97,7 @@ function TaskPanel({ r, onClose, onChanged }: { r?: RecommendationCtx; onClose: 
               <Tag>{LAYER_LABEL[r.gap_category] ?? r.gap_category}</Tag>
               <Pill kind="rec" value={r.status} />
               <span className="small muted">
-                {r.feature.name} · {r.feature.business_capability ?? TERMS.noArea} · <Link className="link" to={`/p/${projectId}/gaps?open=${r.gap_id}`}>Open the gap</Link>
+                {r.feature.name} · {r.feature.business_capability ?? TERMS.noDomain} · <Link className="link" to={`/p/${projectId}/gaps?open=${r.gap_id}`}>Open the gap</Link>
               </span>
             </>}>
       {r && (
