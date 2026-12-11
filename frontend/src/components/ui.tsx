@@ -306,9 +306,13 @@ export function RowMain({ lead, title, meta }: { lead?: ReactNode; title: ReactN
 }
 
 /** Stat tiles side by side; `cols` fixes the number of columns (two on a narrow screen), otherwise they wrap. */
-export function StatGroup({ children, cols, label, live }: { children: ReactNode; cols?: number; label?: string; live?: boolean }) {
+export function StatGroup({ children, cols, label, live, tiles }: {
+  children: ReactNode; cols?: number; label?: string; live?: boolean;
+  /** large white tiles, the number above a bold label (the headline numbers of a page) */
+  tiles?: boolean;
+}) {
   return (
-    <div className="stats" aria-label={label} role={live ? 'status' : undefined}
+    <div className={`stats${tiles ? ' is-tiles' : ''}`} aria-label={label} role={live ? 'status' : undefined}
          style={cols ? ({ '--cols': cols } as CSSProperties) : undefined}>
       {children}
     </div>
@@ -409,7 +413,7 @@ export function StatusBar({ dist, total, kind = 'status', order = STATUS_ORDER, 
   return (
     <div className={`statusbar${size ? ` ${size}` : ''}`} role="img" aria-label={`${label}: ${order.filter((s) => dist[s]).map((s) => `${dist[s]} ${stateOf(kind, s).label}`).join(', ')}`}>
       {order.filter((s) => dist[s]).map((s) => (
-        <span key={s} className={`seg${stateOf(kind, s).outline ? ' is-outline' : ''}`} style={{ flexGrow: dist[s], '--c': stateOf(kind, s).color } as CSSProperties}
+        <span key={s} className={`seg${stateOf(kind, s).outline ? ' is-outline' : ''}${stateOf(kind, s).hatch ? ' is-hatched' : ''}`} style={{ flexGrow: dist[s], '--c': stateOf(kind, s).color } as CSSProperties}
               title={`${kind === 'status' ? STATUS_LABEL[s] : stateOf(kind, s).label}: ${dist[s]}`} />
       ))}
     </div>

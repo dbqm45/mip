@@ -103,12 +103,12 @@ export function ExitPlanPage() {
         <>
           {dating && <DeadlineEditor plan={plan} projectId={projectId} onDone={(saved) => { setDating(false); if (saved) data.reload(); }} />}
 
-          <StatGroup label="Features in the plan by whether they can leave B" cols={5}>
-            <StatCard state={{ kind: 'featureVerdict', value: 'READY' }} value={c.verdicts.READY} label="Can leave B" sub="Ready to switch off" to="?show=READY" />
-            <StatCard state={{ kind: 'featureVerdict', value: 'NEEDS_WORK' }} value={c.verdicts.NEEDS_WORK} label="Needs work"
+          <StatGroup label="Features in the plan by whether they can leave B" cols={5} tiles>
+            <StatCard value={c.verdicts.READY} label="Can leave B" sub="Ready to switch off" to="?show=READY" />
+            <StatCard value={c.verdicts.NEEDS_WORK} label="Needs work"
                       sub={c.needs_owner > 0 ? `${c.needs_owner} have no owner yet` : 'Each has an owner'} to="?show=NEEDS_WORK" />
-            <StatCard state={{ kind: 'featureVerdict', value: 'BLOCKED' }} value={c.verdicts.BLOCKED} label="Blocked" sub="Waiting on something else" to="?show=BLOCKED" />
-            <StatCard state={{ kind: 'featureVerdict', value: 'UNKNOWN' }} value={c.verdicts.UNKNOWN} label="Not known" sub="Not assessed by a person" to="?show=UNKNOWN" />
+            <StatCard value={c.verdicts.BLOCKED} label="Blocked" sub="Waiting on something else" to="?show=BLOCKED" />
+            <StatCard value={c.verdicts.UNKNOWN} label="Not known" sub="Not assessed by a person" to="?show=UNKNOWN" />
             <StatCard value={plan.deadline ? fmtDay(plan.deadline) : 'None'} label="Deadline"
                       sub={plan.deadline == null ? 'No switch-off date is set'
                         : `${left! < 0 ? `${plural(-left!, 'day')} overdue` : left === 0 ? 'Due today' : `${plural(left!, 'day')} left`}${c.at_risk ? ` · ${c.at_risk} threaten it` : ''}`} />

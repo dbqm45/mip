@@ -40,6 +40,8 @@ export interface StateSpec {
   color?: string;
   /** drawn outlined, in the colour of its tone: found, but nothing shows yet that it works */
   outline?: boolean;
+  /** drawn with diagonal stripes in a bar: only part of it is there */
+  hatch?: boolean;
 }
 
 /**
@@ -51,7 +53,7 @@ export const STATES = {
   status: {
     FUNCTIONALLY_VERIFIED: { label: 'Covered · tested', tone: 'ok', icon: 'checkDouble', color: '#1f9d55', hint: 'A does the same as B, and a test of A passed' },
     IMPLEMENTED: { label: 'Covered · not tested', tone: 'ok', icon: 'check', color: '#c9ebd6', outline: true, hint: 'A seems to do the same: found in its code, but no test shows it works yet' },
-    PARTIALLY_MIGRATED: { label: 'Partial', tone: 'wa', icon: 'half', color: '#e0a100', hint: 'A does part of it' },
+    PARTIALLY_MIGRATED: { label: 'Partial', tone: 'wa', icon: 'half', color: '#e0a100', hatch: true, hint: 'A does part of it' },
     REQUIRES_REVIEW: { label: 'Differs', tone: 'pr', icon: 'neq', color: '#6b4eff', hint: 'A does it, but differently: a person should check' },
     NOT_STARTED: { label: TERMS.notMigrated, tone: 'bad', icon: 'empty', color: '#d6453d', hint: 'Nothing in A does this yet' },
     DIFFERENT_BY_DESIGN: { label: TERMS.intentionalDifference, tone: 'neu', icon: 'ban', color: '#bdb8ae', hint: 'Left out or changed on purpose' },
@@ -77,7 +79,7 @@ export const STATES = {
     NOT_STARTED: { label: 'Not started', tone: 'neu', icon: 'dash' },
     IN_PROGRESS: { label: 'In progress', tone: 'pr', icon: 'progress', spin: true },
     COMPLETED: { label: 'Done', tone: 'ok', icon: 'check' },
-    NEEDS_REVIEW: { label: 'Needs review', tone: 'wa', icon: 'wait' },
+    NEEDS_REVIEW: { label: 'Needs review', tone: 'pr', icon: 'neq' },
     BLOCKED: { label: 'Blocked', tone: 'wa', icon: 'alert' },
     FAILED: { label: 'Failed', tone: 'bad', icon: 'cross' },
     SKIPPED: { label: 'Skipped', tone: 'neu', icon: 'dash' },
@@ -85,7 +87,7 @@ export const STATES = {
   /** how much of one layer of a feature (API, data, tests…) A has */
   coverage: {
     FULL: { label: 'Covered', tone: 'ok', icon: 'check', color: '#1f9d55' },
-    PARTIAL: { label: 'Partly covered', tone: 'wa', icon: 'half', color: '#e0a100' },
+    PARTIAL: { label: 'Partly covered', tone: 'wa', icon: 'half', color: '#e0a100', hatch: true },
     NONE: { label: 'Not in A yet', tone: 'bad', icon: 'empty', color: '#d6453d' },
     NOT_APPLICABLE: { label: 'Not applicable', tone: 'neu', icon: 'dash' },
   },
@@ -104,7 +106,7 @@ export const STATES = {
   /** can one feature move to the target (derived by the server; the colour is the one of its bar on the exit plan) */
   featureVerdict: {
     READY: { label: 'Can leave B', tone: 'ok', icon: 'check', color: '#1f9d55', hint: 'A does the same, a person confirmed the finding and nothing is open' },
-    NEEDS_WORK: { label: 'Needs work', tone: 'wa', icon: 'half', color: '#e0a100', hint: 'Something is missing, or it waits for an answer' },
+    NEEDS_WORK: { label: 'Needs work', tone: 'wa', icon: 'half', color: '#e0a100', hatch: true, hint: 'Something is missing, or it waits for an answer' },
     BLOCKED: { label: 'Blocked', tone: 'bad', icon: 'alert', color: '#d6453d', hint: 'A person recorded that the work cannot go on' },
     UNKNOWN: { label: 'Not known', tone: 'neu', icon: 'search', color: '#e6e3dc', hint: 'Too little is known to say. This is an answer, not an error' },
     OUT_OF_SCOPE: { label: 'Out of scope', tone: 'neu', icon: 'ban', color: '#bdb8ae', hint: 'Left out on purpose, with a reason' },

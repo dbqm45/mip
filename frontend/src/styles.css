@@ -364,6 +364,7 @@ legend { font-weight: 600; font-size: var(--t-title); padding: 0 var(--s-1); dis
 .statusbar.is-empty { background: var(--cv-na); border-radius: 4px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- small badge, below --r-s */
 .statusbar .seg { background: var(--c); min-width: 3px; flex-basis: 0; border-radius: 4px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- small badge, below --r-s */
 .statusbar .seg.is-outline { box-shadow: inset 0 0 0 1.5px var(--cv-full); }
+.statusbar .seg.is-hatched { background: repeating-linear-gradient(135deg, var(--c) 0 4px, color-mix(in srgb, var(--c) 55%, #fff) 4px 8px); } /* only part of it is there */
 .statusbar.large { height: 20px; }
 .statusbar.large .seg { border-radius: 6px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- small badge, below --r-s */
 /* what the states count or mean (StateKey) */
@@ -404,6 +405,9 @@ a.stat:hover { box-shadow: var(--shadow-lift); }
 .stat.tinted .v > svg { flex: none; }
 .stat.tinted .l { color: var(--fg); font-weight: 600; font-size: var(--t-body); margin-top: var(--s-1); }
 .stat.tinted .sub { color: var(--fg); }
+.stats.is-tiles .stat { padding: var(--s-5); }
+.stats.is-tiles .stat .v { font-size: var(--t-page); }
+.stats.is-tiles .stat .l { color: var(--ink); font-weight: 600; font-size: var(--t-body); margin-top: var(--s-1); }
 
 /* ---------- a feature of B and what A has for it (PairRow): two nodes joined by a line in the colour of the state */
 .pair + .pair { margin-top: var(--s-1); }
