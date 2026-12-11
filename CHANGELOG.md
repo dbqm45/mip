@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.6] — 2026-12-11
+### Added
+- **frontend:** bring the history timeline to the new design (#13)
+
 ## [0.1.5] — 2026-12-10
 ### Added
 - **frontend:** bring projects, activity, analysis runs and setup to the new design (#12)
