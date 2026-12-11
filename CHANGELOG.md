@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.8] — 2026-12-11
+### Added
+- **frontend:** bring the project card of the menu to the new design (#15)
+
 ## [0.1.7] — 2026-12-11
 ### Added
 - **frontend:** count the analysis runs beside their view (#14)
