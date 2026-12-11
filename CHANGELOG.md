@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.10] — 2026-12-11
+### Added
+- **frontend:** striped partial bars, white exit-plan tiles, violet review steps (#17)
+
 ## [0.1.9] — 2026-12-11
 ### Added
 - **frontend:** sidebar user block as in the canvas (#16)
