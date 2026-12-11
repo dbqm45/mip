@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.11] — 2026-12-11
+### Added
+- **frontend:** call the business grouping of features a domain (#18)
+
 ## [0.1.10] — 2026-12-11
 ### Added
 - **frontend:** striped partial bars, white exit-plan tiles, violet review steps (#17)
