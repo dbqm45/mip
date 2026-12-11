@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.7] — 2026-12-11
+### Added
+- **frontend:** count the analysis runs beside their view (#14)
+
 ## [0.1.6] — 2026-12-11
 ### Added
 - **frontend:** bring the history timeline to the new design (#13)
