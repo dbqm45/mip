@@ -109,10 +109,11 @@ button { cursor: pointer; }
 .sb-logo { display: flex; align-items: center; gap: var(--s-3); height: 36px; padding: 0 var(--s-2); color: var(--ink); text-decoration: none; font-size: var(--t-title); font-weight: 600; }
 .sb-project { display: block; background: var(--card); border-radius: var(--r-m); padding: var(--s-3); color: var(--ink); text-decoration: none; }
 .sb-project:hover { box-shadow: var(--shadow-lift); }
-.sb-project strong { display: block; font-size: var(--t-label); line-height: 18px; font-weight: 600; }
-.sb-project-apps { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); font-size: var(--t-meta); color: var(--muted); min-width: 0; }
-.sb-project-apps > span:not(.side) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sb-project-apps + .sb-project-apps { margin-top: var(--s-1); }
+.sb-project strong { display: block; font-size: 13.5px; line-height: 18px; font-weight: 600; } /* stylelint-disable-line declaration-property-value-disallowed-list -- the project name, as the design */
+.sb-project { border-radius: 14px; } /* stylelint-disable-line declaration-property-value-disallowed-list -- the project card of the menu, between --r-m and --r-card */
+.sb-project-apps { display: flex; align-items: center; gap: 6px; margin-top: var(--s-2); font-size: var(--t-meta); color: var(--muted); min-width: 0; } /* stylelint-disable-line declaration-property-value-disallowed-list -- between --s-1 and --s-2, as the design */
+.sb-project-apps > span:not(.side) { white-space: nowrap; }
+.sb-project-link { flex: 1 1 0; min-width: var(--s-2); height: 0; border-top: 2px dotted var(--faint); }
 .mip-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; }
 
 /* menu: groups under a question; the first group (where to start) has no heading */
